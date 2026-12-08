@@ -158,6 +158,10 @@ Needs JDK 17 or 21 and the Android SDK (`platforms;android-35`, `build-tools;35.
 
 Without a signing key of your own, the APK is signed with your Android debug key. To use your own, create `~/.android/linuxlink-signing.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. An app signed with a different key cannot update an installed one: uninstall it first and pair again.
 
+## Contact
+
+Questions, bugs or ideas: open an [issue](https://github.com/GGSuave/linux-link/issues) or find me on Discord: `ggsuave`.
+
 ## License
 
 [MIT](LICENSE). Includes [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki (MIT).
@@ -187,6 +191,8 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 
 **Limites:** SMS, ligações e segunda tela funcionam com um aparelho por vez; SMS não inclui MMS nem RCS.
 
+**Contato:** abra uma [issue](https://github.com/GGSuave/linux-link/issues) ou me chame no Discord: `ggsuave`.
+
 ---
 
 ## Español
@@ -213,3 +219,5 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 **Privacidad:** la app solo se comunica con el PC vinculado, mediante una conexión cifrada. No hay servidores externos ni telemetría. El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de confianza.
 
 **Limitaciones:** SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez; los SMS no incluyen MMS ni RCS.
+
+**Contacto:** abre un [issue](https://github.com/GGSuave/linux-link/issues) o escríbeme por Discord: `ggsuave`.
