@@ -6,7 +6,6 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 
 > Both apps are available in English, Portuguese and Spanish, following your system language.
 >
->
 > **About the code:** this is a vibe-coded project. The code was written by AI and **no human has reviewed it**, and it has not had a security audit. It has been tested by using it, which shows that the features work, not that the code is free of bugs or security flaws.
 >
 > LinuxLink is not meant to collect your data: it is designed to talk only to your paired PC on your local network, with no external servers and no telemetry. Still, it asks for sensitive permissions (SMS, calls, photos, Accessibility), so enable only what you will use. The code is open: reviews and [reports](https://github.com/GGSuave/linux-link/issues) are very welcome.
