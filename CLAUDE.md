@@ -1,0 +1,75 @@
+# LinuxLink
+
+"Vincular ao Windows" para Linux: app desktop (KDE Plasma, Wayland) + app Android. Só rede local. Interface, comentários e commits em português.
+
+## Decisões do projeto (não reverter sem pedir)
+- **Nada pode exigir depuração USB / modo desenvolvedor.** Permissões só pelas telas do Android. O `adb reverse` (cabo) é um extra silencioso: sem `adb` ou sem depuração, nada muda.
+- Android sem serviço em primeiro plano permanente (sem notificação fixa); o processo vive pelo `NotificationListenerService`. A exceção é o espelhamento enquanto dura.
+- SMS, ligações e segunda tela saem de/para um aparelho por vez. Enviar SMS por todos duplicaria a mensagem; dois monitores virtuais do portal teriam o mesmo nome de saída.
+- `WRITE_SECURE_SETTINGS` e `READ_LOGS` continuam no manifest só para quem já as tinha; nunca depender delas.
+
+## Mapa
+- `desktop/src/Backend.cpp`: servidor WSS, pareamento, sessões, notificações (D-Bus), clipboard (KSystemClipboard), mDNS (Avahi)
+- `desktop/src/Features.cpp`: arquivos, fotos, SMS, chamadas, espelhamento, segunda tela, cabo
+- `desktop/src/VirtualMonitor.cpp`: portal ScreenCast (VIRTUAL) + GStreamer (nvh264enc, com x264enc de reserva)
+- `desktop/src/VirtualInput.cpp`: toque e caneta por uinput, presos ao monitor pelo KWin
+- `desktop/src/MirrorReceiver.cpp`: decodifica o H.264 do aparelho
+- `desktop/qml/`: interface. `PageFrame` traz o seletor de aparelhos (`backend.scope`, vazio = todos); listas com campos editáveis usam `SyncModel` para não recriar itens
+- `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity`
+
+## Protocolo
+WSS na porta 48484. Certificado autoassinado fixado pelo SHA-256 que vai no QR (`linuxlink://pair?h=&p=&f=&t=&n=`). Primeira mensagem: `hello` com `token` (parear) ou `secret`. Mensagens JSON com `type`. Binário: 4 bytes big-endian de `tid` + dados; `tid` 0 é vídeo. O PC manda ping a cada 10 s e derruba após 35 s de silêncio. Ao mudar o protocolo, manter compatível com apps já instalados.
+
+## Dependências do PC (Arch/CachyOS)
+Compilar:
+
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+
+Rodar:
+
+    sudo pacman -S --needed openssl avahi libkscreen xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-bad-libs gst-libav
+
+Opcionais:
+- `gst-plugins-ugly` (x264enc): segunda tela em PCs sem NVIDIA
+- `python-websockets`: testes
+- `android-tools`: só para a conexão por cabo
+
+Sistema:
+- `avahi-daemon` ativo (descoberta na rede)
+- Firewall, se houver: `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp` (ajustar a sub-rede)
+- Acesso de escrita a `/dev/uinput` para toque e caneta na segunda tela
+
+## Dependências do Android
+- JDK 17 ou 21 (testado com Temurin 21)
+- Android SDK: `cmdline-tools`, `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`
+- Gradle 8.10.2 vem pelo `./gradlew`; AGP 8.7.3 e Kotlin 2.0.21 são baixados no primeiro build
+- `export ANDROID_HOME=/caminho/do/sdk` (ou `sdk.dir=` em `android/local.properties`)
+
+Instalar o SDK, com o `cmdline-tools` em `$ANDROID_HOME/cmdline-tools/latest`:
+
+    sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+## Compilar, testar, instalar
+
+    cmake -S desktop -B desktop/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build desktop/build
+    desktop/install.sh                 # ~/.local/bin + atalho + início automático
+    dbus-run-session --config-file=tests/bus.conf -- python3 -I tests/server_test.py "$(mktemp -d)" "$PWD/desktop/build/linuxlink"
+
+    cd android && ./gradlew assembleRelease
+    # APK em android/app/build/outputs/apk/release/app-release.apk
+
+Atualizar o aparelho sem cabo: enviar o APK pela aba Arquivos, ou baixar da release no GitHub.
+
+## Assinatura do APK
+O release é assinado com `~/.android/debug.keystore`. A chave não está no repositório. Com outra chave, o Android exige desinstalar o app antes (perde o pareamento).
+
+## Cuidados ao testar
+- Usar sempre `XDG_CONFIG_HOME` e `TMPDIR` separados: não mexer em `~/.config/linuxlink/devices.json`.
+- Num `dbus-run-session` com ativação de serviços, as notificações travam a chamada; usar `tests/bus.conf`.
+- O Qt manda o log para o journal; `QT_FORCE_STDERR_LOGGING=1` traz para o terminal.
+
+## Estado (v1.0)
+- PC testado com aparelhos simulados.
+- O app Android 1.0 ainda não foi testado em aparelho. Menos garantido: cópia automática pela Acessibilidade (detecta o rótulo "Copiar").
+- SMS não inclui MMS nem RCS.
