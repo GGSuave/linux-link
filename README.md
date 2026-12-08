@@ -19,6 +19,46 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 - Use the phone or tablet as a second monitor, with touch and pen
 - Several devices paired at once
 
+## Screenshots
+
+> The screenshots show the Portuguese interface. The apps also come in English and Spanish.
+
+### Second screen
+
+The phone works as an extra monitor. Here it shows KDE's display settings, where it appears as a virtual output next to the two physical monitors.
+
+<img src="docs/screenshots/second-screen.jpg" alt="A phone held in front of a monitor, working as a second screen" width="800">
+
+### Home
+
+On the PC: paired devices, connection type, battery and shortcuts. On the phone: connection status and the main actions.
+
+<p>
+  <img src="docs/screenshots/pc-home.png" alt="Home page of the PC app with one connected phone" width="600">
+  <img src="docs/screenshots/android-home.png" alt="Android app connected to the PC" width="220">
+</p>
+
+### Notifications
+
+Phone notifications show up on the PC, where you can dismiss them or mute an app.
+
+<img src="docs/screenshots/notifications.png" alt="Notifications page with one phone notification" width="600">
+
+### Sending files
+
+Drag files onto the window, or right-click a file and choose "Send to phone".
+
+<p>
+  <img src="docs/screenshots/files.png" alt="Files page after sending a file" width="600">
+  <img src="docs/screenshots/context-menu.png" alt="File context menu with the Send to phone entry" width="220">
+</p>
+
+### Screen mirroring
+
+The phone screen in a window on the PC, controlled with mouse and keyboard.
+
+<img src="docs/screenshots/mirroring.png" alt="Phone screen mirrored in a PC window" width="300">
+
 ## Requirements
 
 - **PC:** Linux with KDE Plasma on Wayland, Qt 6.5 or newer
@@ -128,6 +168,8 @@ Without a signing key of your own, the APK is signed with your Android debug key
 
 Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, no estilo do "Vincular ao Windows". Sem depuração USB, sem modo desenvolvedor e sem conta. É um projeto feito com vibe coding, disponibilizado como está.
 
+[Ver capturas de tela](#screenshots).
+
 **O que faz:** notificações no PC, SMS e ligações, fotos, envio de arquivos, área de transferência compartilhada, espelhamento com controle, segunda tela com toque e caneta, vários aparelhos pareados.
 
 **Requisitos:** KDE Plasma no Wayland e Android 8.0 ou mais novo, na mesma rede. Testado com um Galaxy S24+ e um PC com CachyOS.
@@ -152,6 +194,8 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red local, al estilo de "Enlace Móvil" de Windows. Sin depuración USB, sin modo desarrollador y sin cuenta. Es un proyecto hecho con vibe coding y se ofrece tal cual.
 
 > Las aplicaciones están en inglés, portugués y español, según el idioma del sistema.
+
+[Ver capturas de pantalla](#screenshots) (interfaz en portugués).
 
 **Funciones:** notificaciones en el PC, SMS y llamadas, fotos, envío de archivos, portapapeles compartido, duplicación de pantalla con control, segunda pantalla con tacto y lápiz, varios dispositivos vinculados.
 
