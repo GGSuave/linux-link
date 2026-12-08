@@ -1,26 +1,153 @@
 # LinuxLink
 
-Vincula celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local. Não precisa de depuração USB.
+**English** · [Português](#português) · [Español](#español)
 
-- `desktop/`: app do PC (Qt 6 / QML / C++)
-- `android/`: app do aparelho (Kotlin / Compose)
+Link Android phones and tablets to a Linux PC (KDE Plasma) over your local network, similar to "Link to Windows". No USB debugging, no developer mode, no account.
 
-## PC
+> **Note:** the interface of both apps is currently in **Portuguese only**.
+>
+> This is a vibe-coded project, shared as is. Read the code before trusting it with your data.
 
+## Features
+
+- Phone notifications on the PC: reply, dismiss, mute per app
+- SMS: read and send; calls: answer, reject, dial
+- Photos: browse and download
+- File transfer in both directions
+- Automatic clipboard sync for text and images
+- Screen mirroring with mouse and keyboard control
+- Use the phone or tablet as a second monitor, with touch and pen
+- Several devices paired at once
+
+## Requirements
+
+- **PC:** Linux with KDE Plasma on Wayland, Qt 6.5 or newer
+- **Device:** Android 8.0 or newer
+- Both on the same local network
+
+Tested with a Galaxy S24+ and a CachyOS PC. Other devices and distributions may need adjustments.
+
+## Install on the PC
+
+Package names are for Arch-based distributions.
+
+Build dependencies:
+
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+
+Runtime dependencies:
+
+    sudo pacman -S --needed openssl avahi libkscreen xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-bad-libs gst-libav
+
+Optional:
+
+- `gst-plugins-ugly`: second screen on PCs without an NVIDIA GPU
+- `android-tools`: connection over USB cable (only if USB debugging is already on)
+
+Build and install into your home directory:
+
+    git clone https://github.com/GGSuave/linux-link.git
+    cd linux-link
     cmake -S desktop -B desktop/build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build desktop/build
-    desktop/install.sh            # desfazer: desktop/install.sh --uninstall
+    desktop/install.sh            # undo with: desktop/install.sh --uninstall
 
-Configuração e pareamentos ficam em `~/.config/linuxlink/`.
+`install.sh` also starts LinuxLink on login; pass `--no-autostart` to skip that.
 
-## Android
+System setup:
+
+- Enable device discovery: `sudo systemctl enable --now avahi-daemon`
+- If you use a firewall, allow TCP port 48484 from your local network, for example `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- For touch and pen on the second screen, your user needs write access to `/dev/uinput`
+
+## Install on Android
+
+1. Download `LinuxLink.apk` from the [releases page](https://github.com/GGSuave/linux-link/releases) and open it. Allow installs from that source if asked.
+2. On the PC, click **Adicionar aparelho** (add device).
+3. In the app, tap **Ler QR code do PC** (scan the PC's QR code).
+4. Turn on what you want under **Para ativar** (to enable).
+
+Android may block some permissions for apps installed outside a store. If it does, go to **Settings › Apps › LinuxLink › ⋮ › Allow restricted settings** and try again.
+
+## Permissions and privacy
+
+The app talks only to your paired PC, over an encrypted connection (TLS with the certificate pinned through the QR code). There are no external servers and no telemetry.
+
+| Permission | Used for |
+|---|---|
+| Notification access | showing notifications on the PC and staying connected in the background |
+| SMS and contacts | reading and sending SMS from the PC |
+| Phone and call log | handling calls from the PC |
+| Photos | browsing your photos on the PC |
+| Camera | scanning the pairing QR code |
+| Accessibility | controlling the device while mirroring, and sending what you copy to the PC |
+| Display over other apps | opening mirroring or second screen from the PC |
+
+A paired PC has broad access to your device. Pair only computers you trust. Pairing data on the PC is stored in `~/.config/linuxlink/`.
+
+## Known limitations
+
+- SMS, calls and the second screen work with one device at a time.
+- SMS does not include MMS or RCS.
+- Android does not let background apps read the clipboard. LinuxLink uses Accessibility to notice a copy (a "Copy" button or a "copied" message, in English or Portuguese), so some apps may be missed. Opening LinuxLink sends the current clipboard.
+
+## Build the Android app
+
+Needs JDK 17 or 21 and the Android SDK (`platforms;android-35`, `build-tools;35.0.0`), with `ANDROID_HOME` set.
 
     cd android && ./gradlew assembleRelease
+    # android/app/build/outputs/apk/release/app-release.apk
 
-O APK é assinado com `~/.android/debug.keystore`. **Guarde essa chave**: sem ela não dá para atualizar o app por cima.
+Without a signing key of your own, the APK is signed with your Android debug key. To use your own, create `~/.android/linuxlink-signing.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. An app signed with a different key cannot update an installed one: uninstall it first and pair again.
 
-## Limites conhecidos
+## License
 
-- SMS e ligações saem de um aparelho por vez; a segunda tela também.
-- SMS não inclui MMS nem RCS.
-- O Android não deixa apps lerem a área de transferência em segundo plano: use "Enviar para o PC", o botão dos Ajustes rápidos ou a cópia automática pela Acessibilidade.
+[MIT](LICENSE). Includes [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki (MIT).
+
+---
+
+## Português
+
+Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, no estilo do "Vincular ao Windows". Sem depuração USB, sem modo desenvolvedor e sem conta. É um projeto feito com vibe coding, disponibilizado como está.
+
+**O que faz:** notificações no PC, SMS e ligações, fotos, envio de arquivos, área de transferência compartilhada, espelhamento com controle, segunda tela com toque e caneta, vários aparelhos pareados.
+
+**Requisitos:** KDE Plasma no Wayland e Android 8.0 ou mais novo, na mesma rede. Testado com um Galaxy S24+ e um PC com CachyOS.
+
+**Instalação no PC:** instale as dependências e siga os comandos de [Install on the PC](#install-on-the-pc).
+
+**Instalação no Android:**
+
+1. Baixe o `LinuxLink.apk` na [página de releases](https://github.com/GGSuave/linux-link/releases) e abra o arquivo.
+2. No PC, clique em **Adicionar aparelho**.
+3. No app, toque em **Ler QR code do PC**.
+4. Ative o que quiser em **Para ativar**. Se o Android bloquear: **Configurações › Apps › LinuxLink › ⋮ › Permitir configurações restritas**.
+
+**Privacidade:** o app só conversa com o PC pareado, por conexão criptografada. Não há servidores externos nem telemetria. O PC pareado tem acesso amplo ao aparelho, então pareie só computadores de confiança.
+
+**Limites:** SMS, ligações e segunda tela funcionam com um aparelho por vez; SMS não inclui MMS nem RCS.
+
+---
+
+## Español
+
+Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red local, al estilo de "Enlace Móvil" de Windows. Sin depuración USB, sin modo desarrollador y sin cuenta. Es un proyecto hecho con vibe coding y se ofrece tal cual.
+
+> La interfaz de las aplicaciones por ahora está **solo en portugués**.
+
+**Funciones:** notificaciones en el PC, SMS y llamadas, fotos, envío de archivos, portapapeles compartido, duplicación de pantalla con control, segunda pantalla con tacto y lápiz, varios dispositivos vinculados.
+
+**Requisitos:** KDE Plasma en Wayland y Android 8.0 o superior, en la misma red. Probado con un Galaxy S24+ y un PC con CachyOS.
+
+**Instalación en el PC:** instala las dependencias y sigue los comandos de [Install on the PC](#install-on-the-pc).
+
+**Instalación en Android:**
+
+1. Descarga `LinuxLink.apk` desde la [página de releases](https://github.com/GGSuave/linux-link/releases) y abre el archivo.
+2. En el PC, haz clic en **Adicionar aparelho** (añadir dispositivo).
+3. En la app, toca **Ler QR code do PC** (leer el código QR).
+4. Activa lo que quieras en **Para ativar**. Si Android lo bloquea: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
+
+**Privacidad:** la app solo se comunica con el PC vinculado, mediante una conexión cifrada. No hay servidores externos ni telemetría. El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de confianza.
+
+**Limitaciones:** SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez; los SMS no incluyen MMS ni RCS.

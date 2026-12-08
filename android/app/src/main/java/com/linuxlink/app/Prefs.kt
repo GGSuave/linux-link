@@ -33,10 +33,6 @@ class Prefs(ctx: Context) {
     var clipHash: String
         get() = sp.getString("clipHash", "")!!
         set(v) = sp.edit().putString("clipHash", v).apply()
-    /** Cópia automática detectada pelo serviço de Acessibilidade. */
-    var clipByAccess: Boolean
-        get() = sp.getBoolean("clipByAccess", false)
-        set(v) = sp.edit().putBoolean("clipByAccess", v).apply()
     fun offAfterUse(default: Boolean) = sp.getBoolean("offAfterUse", default)
     fun setOffAfterUse(v: Boolean) = sp.edit().putBoolean("offAfterUse", v).apply()
     val paired get() = secret.isNotEmpty() || pendingToken.isNotEmpty()

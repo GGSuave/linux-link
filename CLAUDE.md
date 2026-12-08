@@ -3,6 +3,7 @@
 "Vincular ao Windows" para Linux: app desktop (KDE Plasma, Wayland) + app Android. Só rede local. Interface, comentários e commits em português.
 
 ## Decisões do projeto (não reverter sem pedir)
+- Área de transferência totalmente automática (texto e imagem, nos dois sentidos), sem botões de envio.
 - **Nada pode exigir depuração USB / modo desenvolvedor.** Permissões só pelas telas do Android. O `adb reverse` (cabo) é um extra silencioso: sem `adb` ou sem depuração, nada muda.
 - Android sem serviço em primeiro plano permanente (sem notificação fixa); o processo vive pelo `NotificationListenerService`. A exceção é o espelhamento enquanto dura.
 - SMS, ligações e segunda tela saem de/para um aparelho por vez. Enviar SMS por todos duplicaria a mensagem; dois monitores virtuais do portal teriam o mesmo nome de saída.
@@ -62,7 +63,7 @@ Instalar o SDK, com o `cmdline-tools` em `$ANDROID_HOME/cmdline-tools/latest`:
 Atualizar o aparelho sem cabo: enviar o APK pela aba Arquivos, ou baixar da release no GitHub.
 
 ## Assinatura do APK
-O release é assinado com `~/.android/debug.keystore`. A chave não está no repositório. Com outra chave, o Android exige desinstalar o app antes (perde o pareamento).
+O release é assinado com `~/.android/linuxlink-release.p12`, descrito em `~/.android/linuxlink-signing.properties` (nenhum dos dois está no repositório). Sem o `.properties`, o build cai na chave de depuração: conferir antes de publicar. Com outra chave, o Android exige desinstalar o app antes (perde o pareamento).
 
 ## Cuidados ao testar
 - Usar sempre `XDG_CONFIG_HOME` e `TMPDIR` separados: não mexer em `~/.config/linuxlink/devices.json`.
@@ -71,5 +72,5 @@ O release é assinado com `~/.android/debug.keystore`. A chave não está no rep
 
 ## Estado (v1.0)
 - PC testado com aparelhos simulados.
-- O app Android 1.0 ainda não foi testado em aparelho. Menos garantido: cópia automática pela Acessibilidade (detecta o rótulo "Copiar").
+- App Android 1.0 testado num Galaxy S24+, sem problemas até agora. Menos garantido: cópia automática pela Acessibilidade (detecta o rótulo "Copiar…" ou o aviso "copiado"; ampliada depois do teste, ainda não testada em aparelho).
 - SMS não inclui MMS nem RCS.

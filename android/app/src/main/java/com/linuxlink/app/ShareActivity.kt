@@ -9,7 +9,7 @@ import android.os.Looper
 import android.widget.Toast
 import kotlin.concurrent.thread
 
-/** "Compartilhar" e menu de texto selecionado: arquivos vão para o PC; texto vai para a área de transferência. */
+/** "Compartilhar": arquivos vão para o PC; texto vai para a área de transferência. */
 class ShareActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(b: Bundle?) {
@@ -18,8 +18,7 @@ class ShareActivity : Activity() {
         val uris: List<Uri> = if (intent.action == Intent.ACTION_SEND_MULTIPLE)
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
         else listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
-        val text = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
-            ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT))?.toString()
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         val p = Prefs(this)
         val app = applicationContext
         fun toast(t: String) = Toast.makeText(app, t, Toast.LENGTH_SHORT).show()

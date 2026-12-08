@@ -141,7 +141,6 @@ fun App() {
         Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS)
     val telephony = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
     var enabled by remember { mutableStateOf(Prefs(ctx).enabled) }
-    var clipByAccess by remember { mutableStateOf(Prefs(ctx).clipByAccess) }
     var controlHelp by remember { mutableStateOf(false) }
 
     if (scanning) {
@@ -208,7 +207,7 @@ fun App() {
             key(refresh) {
                 val notifOk = Build.VERSION.SDK_INT < 33 || PhoneData.has(ctx, Manifest.permission.POST_NOTIFICATIONS)
                 val overlayOk = Settings.canDrawOverlays(ctx)
-                val controlOk = ControlAccess.canToggle(ctx) || ControlAccess.enabled(ctx)
+                val controlOk = ControlAccess.enabled(ctx) || ControlAccess.offAfterUse(ctx)
                 val pending = !listenerOk || !batteryOk || !notifOk || !overlayOk || !controlOk || !allGranted(photoPerms) ||
                     (telephony && (!allGranted(smsPerms) || !allGranted(callPerms)))
                 if (pending) SectionTitle("Para ativar")
@@ -224,33 +223,20 @@ fun App() {
                 if (!overlayOk) PermCard("Abrir pelo PC", "Abrir o espelhamento e a segunda tela sem tocar no aparelho", Icons.Filled.Share) {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                 }
-                if (!controlOk) PermCard("Controle pelo PC", "Clicar e digitar durante o espelhamento", Icons.Filled.Phone) { controlHelp = true }
+                if (!controlOk) PermCard("Cópia automática e controle", "Enviar o que você copia e usar o aparelho pelo PC", Icons.Filled.Phone) {
+                    if (ControlAccess.canToggle(ctx)) { ControlAccess.set(ctx, true); refresh++ } else controlHelp = true
+                }
                 if (!allGranted(photoPerms)) PermCard("Fotos", "Ver suas fotos no PC", Icons.Filled.Face) { perms.launch(photoPerms) }
                 if (telephony && !allGranted(smsPerms)) PermCard("SMS e contatos", "Ler e enviar SMS pelo PC", Icons.Filled.Email) { perms.launch(smsPerms) }
                 if (telephony && !allGranted(callPerms)) PermCard("Chamadas", "Atender, recusar e ligar pelo PC", Icons.Filled.Call) { perms.launch(callPerms) }
 
                 if (paired) {
                     SectionTitle("Área de transferência")
-                    Text("O que você copia no PC chega aqui sozinho. Daqui para o PC: selecione um texto e toque em “Enviar para o PC”, use o botão dos Ajustes rápidos ou ative a opção abaixo.",
+                    Text("Texto e imagens copiados vão sozinhos nos dois sentidos. Do aparelho para o PC, isso usa a Acessibilidade.",
                         style = MaterialTheme.typography.bodySmall)
-                    if (!ClipSync.canAuto(ctx)) SwitchRow("Cópia automática", "Envia ao tocar em “Copiar”. Usa a Acessibilidade, sempre ligada", clipByAccess) {
-                        clipByAccess = it; Prefs(ctx).clipByAccess = it
-                        if (it && !ControlAccess.enabled(ctx)) {
-                            if (ControlAccess.canToggle(ctx)) ControlAccess.set(ctx, true) else controlHelp = true
-                        }
-                        refresh++
-                    }
-                    if (Build.VERSION.SDK_INT >= 33) OutlinedButton(onClick = {
-                        ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(ctx, ClipTile::class.java), "Enviar cópia",
-                            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_stat), ctx.mainExecutor) {}
-                    }, Modifier.fillMaxWidth()) { Text("Adicionar botão “Enviar cópia”") }
-
-                    if (!clipByAccess) {
-                        var off by remember { mutableStateOf(ControlAccess.offAfterUse(ctx)) }
-                        SwitchRow("Desligar o controle depois de usar", "Para apps de banco. Sem isto ele fica ligado", off) {
-                            off = it; Prefs(ctx).setOffAfterUse(it)
-                        }
+                    var off by remember { mutableStateOf(ControlAccess.offAfterUse(ctx)) }
+                    SwitchRow("Desligar o controle depois de usar", "Para apps de banco. A cópia para o PC deixa de ser automática", off) {
+                        off = it; Prefs(ctx).setOffAfterUse(it); refresh++
                     }
                 }
             }

@@ -35,8 +35,8 @@ object ControlAccess {
 
     fun enabled(c: Context) = list(c).any { ComponentName.unflattenFromString(it) == component(c) }
 
-    /** Desligar depois de usar? A cópia pela Acessibilidade precisa dele sempre ligado. */
-    fun offAfterUse(c: Context) = Prefs(c).let { !it.clipByAccess && it.offAfterUse(canToggle(c)) }
+    /** Desligar depois de usar? Desligado, a cópia do aparelho para o PC deixa de ser automática. */
+    fun offAfterUse(c: Context) = Prefs(c).offAfterUse(false)
 
     fun release(c: Context) {
         if (!offAfterUse(c)) return
@@ -59,13 +59,28 @@ object ControlAccess {
 class ControlService : AccessibilityService() {
     override fun onServiceConnected() { instance = this; CastService.running?.announce() }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
-    /** Percebe o toque em "Copiar" e lê a área de transferência. */
+    /** Percebe uma cópia (toque em "Copiar…" ou aviso de "copiado") e lê a área de transferência. */
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        if (e?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || !LinkClient.connected) return
-        if (!Prefs(this).clipByAccess || ClipSync.canAuto(this)) return
-        val labels = e.text.map { it.toString() } + listOfNotNull(e.contentDescription?.toString())
-        if (labels.any { it.trim().lowercase() in COPY_LABELS }) Handler(mainLooper).postDelayed({ readClipboard() }, 300)
+        if (e == null || !LinkClient.connected || ClipSync.justReceived() || e.packageName == packageName) return
+        val texts = (e.text.map { it.toString() } + listOfNotNull(e.contentDescription?.toString()))
+            .map { it.trim().lowercase() }
+        val copied = when (e.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> texts.any { t -> COPY_LABELS.any { t == it || t.startsWith("$it ") } }
+            AccessibilityEvent.TYPE_ANNOUNCEMENT -> texts.any(::saysCopied)
+            // só avisos rápidos: uma notificação comum com "copiado" não conta
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED ->
+                e.className?.contains("Toast") == true && texts.any(::saysCopied)
+            else -> false
+        }
+        if (!copied) return
+        // um mesmo gesto pode gerar o clique e o aviso: lê uma vez só
+        handler.removeCallbacks(read)
+        handler.postDelayed(read, 300)
     }
+
+    private val handler by lazy { Handler(mainLooper) }
+    private val read = Runnable { readClipboard() }
+    private fun saysCopied(t: String) = "copiad" in t || "copied" in t
 
     /** Só quem tem o foco lê a área de transferência: uma janela de 1 ponto, por um instante. */
     private fun readClipboard() {
@@ -140,7 +155,6 @@ class ControlService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: ControlService? = null
-        private val COPY_LABELS = setOf("copiar", "copy", "recortar", "cortar", "cut", "copiar texto",
-            "copiar link", "copiar mensagem", "copy text", "copy link")
+        private val COPY_LABELS = listOf("copiar", "copy", "recortar", "cortar", "cut")
     }
 }

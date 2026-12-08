@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
@@ -32,6 +31,9 @@ object ClipSync {
         a.getSystemService(ClipboardManager::class.java).addPrimaryClipChangedListener { sendCurrent(a) }
     }
 
+    /** O que acabou de chegar do PC não deve disparar uma leitura. */
+    fun justReceived() = SystemClock.elapsedRealtime() < ignoreUntil
+
     private fun lastHash(c: Context) = Prefs(c).clipHash
     private fun remember(c: Context, h: String) { Prefs(c).clipHash = h }
 
@@ -47,8 +49,8 @@ object ClipSync {
             .setPrimaryClip(ClipData.newUri(c.contentResolver, "LinuxLink", uri))
     }
 
-    /** Envia o que está copiado, se for novo (ou sempre, com force). Só funciona quando temos o foco. */
-    fun sendCurrent(c: Context, force: Boolean = false): Boolean {
+    /** Envia o que está copiado, se for novo. Só funciona quando temos o foco. */
+    fun sendCurrent(c: Context): Boolean {
         if (!LinkClient.connected) return false
         val clip = try { c.getSystemService(ClipboardManager::class.java).primaryClip } catch (e: Exception) { null } ?: return false
         // senhas marcadas como sensíveis não saem do celular
@@ -60,7 +62,7 @@ object ClipSync {
             val data = try { c.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Exception) { null } ?: return false
             if (data.size > 25 * 1024 * 1024) return false
             val h = hash(data)
-            if (!force && h == lastHash(c)) return false
+            if (h == lastHash(c)) return false
             remember(c, h)
             Transfers.sendBytes(c, "clipboard.png", mime, "clipboard", data)
             return true
@@ -68,7 +70,7 @@ object ClipSync {
         val text = item.text?.toString()
         if (text.isNullOrEmpty() || text.length > 500_000) return false
         val h = hash(text.toByteArray())
-        if (!force && h == lastHash(c)) return false
+        if (h == lastHash(c)) return false
         if (!LinkClient.send("clipboard", "text" to text)) return false
         remember(c, h)
         return true
@@ -100,7 +102,7 @@ object ClipSync {
     }
 }
 
-/** Tela invisível: ganha o foco, lê a área de transferência e fecha. "manual" = pedido pelo botão. */
+/** Tela invisível: ganha o foco, lê a área de transferência e fecha. */
 class ClipReaderActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -111,18 +113,8 @@ class ClipReaderActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || isFinishing || done) return
         done = true
-        if (!intent.getBooleanExtra("manual", false)) { ClipSync.sendCurrent(this); close(); return }
-        // a conexão pode estar voltando: espera um pouco, ainda com o foco
-        val h = Handler(Looper.getMainLooper())
-        fun attempt(left: Int) {
-            if (isFinishing) return
-            if (!LinkClient.connected && left > 0) { h.postDelayed({ attempt(left - 1) }, 200); return }
-            val msg = if (ClipSync.sendCurrent(this, force = true)) "Enviado ao PC"
-                      else if (!LinkClient.connected) "PC não conectado" else "Não há nada copiado para enviar"
-            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
-            close()
-        }
-        attempt(15)
+        ClipSync.sendCurrent(this)
+        close()
     }
 
     private var done = false

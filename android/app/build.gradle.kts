@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+// Chave de publicação, fora do repositório. Sem o arquivo, vale a chave de depuração.
+val chave = Properties().apply {
+    val f = File(System.getProperty("user.home"), ".android/linuxlink-signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 android {
     namespace = "com.linuxlink.app"
@@ -14,8 +21,16 @@ android {
         versionName = "1.0"
     }
     buildFeatures { compose = true }
-    // APK sem modo depuração, assinado com a mesma chave (atualiza por cima do anterior)
-    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
+    signingConfigs {
+        if (!chave.isEmpty) create("release") {
+            storeFile = file(chave.getProperty("storeFile"))
+            storePassword = chave.getProperty("storePassword")
+            keyAlias = chave.getProperty("keyAlias")
+            keyPassword = chave.getProperty("keyPassword")
+        }
+    }
+    // APK sem modo depuração, assinado sempre com a mesma chave (atualiza por cima do anterior)
+    buildTypes { release { signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

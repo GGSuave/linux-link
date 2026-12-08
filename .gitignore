@@ -5,3 +5,6 @@ android/app/build/
 android/build/
 android/local.properties
 *.keystore
+*.p12
+*.jks
+*signing.properties
