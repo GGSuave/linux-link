@@ -1,11 +1,12 @@
 import QtQuick
+import QtQml.Models
 import LinuxLink
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1040; height: 680; minimumWidth: 860; minimumHeight: 540
+    width: 1040; height: 700; minimumWidth: 860; minimumHeight: 560
     visible: false
     title: "LinuxLink"
     color: LinkStyle.bg
@@ -56,20 +57,25 @@ ApplicationWindow {
         ColumnLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 0
 
-            Rectangle {   // chamada em andamento
-                visible: !!backend.call.state
-                Layout.fillWidth: true; Layout.preferredHeight: 64; color: LinkStyle.soft
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: 28
-                    Text { Layout.fillWidth: true; color: LinkStyle.text; font.weight: Font.DemiBold; textFormat: Text.PlainText
-                        text: (backend.call.state === "ringing" ? "Chamada de " : "Em chamada: ") + (backend.call.who || "") }
-                    Btn { visible: backend.call.state === "ringing"; text: "Atender"; primary: true; tint: "#2e9e52"; onClicked: backend.callAction("answer") }
-                    Btn { text: backend.call.state === "ringing" ? "Recusar" : "Desligar"; primary: true; tint: "#d0443c"; onClicked: backend.callAction("reject") }
+            Repeater {   // chamadas em andamento
+                model: backend.calls
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true; Layout.preferredHeight: 64; color: LinkStyle.soft
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: 28
+                        Text { Layout.fillWidth: true; color: LinkStyle.text; font.weight: Font.DemiBold; textFormat: Text.PlainText; elide: Text.ElideRight
+                            text: (modelData.state === "ringing" ? "Chamada de " : "Em chamada: ") + modelData.who + "  ·  " + modelData.deviceName }
+                        Btn { visible: modelData.state === "ringing"; text: "Atender"; primary: true; tint: "#2e9e52"; onClicked: backend.callAction(modelData.device, "answer") }
+                        Btn { text: modelData.state === "ringing" ? "Recusar" : "Desligar"; primary: true; tint: "#d0443c"; onClicked: backend.callAction(modelData.device, "reject") }
+                    }
                 }
             }
 
             StackLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
+                // abas ocultas não podem ditar a altura mínima (empurrariam o rodapé para fora)
+                Layout.minimumHeight: 0; Layout.preferredHeight: 0
                 currentIndex: win.page
                 HomePage { onPairRequested: { backend.startPairing(); pairPopup.open() } onNavigate: (i) => win.page = i }
                 NotificationsPage {}
@@ -81,7 +87,14 @@ ApplicationWindow {
         }
     }
 
-    MirrorWindow {}
+    // uma janela por aparelho espelhando
+    Instantiator {
+        model: SyncModel { source: backend.castIds.map(id => ({ uid: id })) }
+        delegate: MirrorWindow {
+            required property string uid
+            devId: uid
+        }
+    }
 
     DropArea {
         id: drop
@@ -90,7 +103,8 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent; visible: drop.containsDrag; color: LinkStyle.fade(LinkStyle.accent, 0.25)
             border.color: LinkStyle.accent; border.width: 3
-            Text { anchors.centerIn: parent; text: "Solte para enviar ao celular"; color: LinkStyle.text; font.pixelSize: 22; font.weight: Font.Bold }
+            Text { anchors.centerIn: parent; text: backend.scope === "" ? "Solte para enviar a todos os aparelhos" : "Solte para enviar ao aparelho selecionado"
+                color: LinkStyle.text; font.pixelSize: 22; font.weight: Font.Bold }
         }
     }
 
@@ -102,7 +116,7 @@ ApplicationWindow {
         background: Card {}
         contentItem: ColumnLayout {
             spacing: 12
-            Text { text: "Parear celular"; color: LinkStyle.text; font.pixelSize: 19; font.weight: Font.Bold }
+            Text { text: "Parear celular ou tablet"; color: LinkStyle.text; font.pixelSize: 19; font.weight: Font.Bold }
             Text { text: "No app LinuxLink, toque em “Ler QR code do PC”. Os dois precisam estar na mesma rede."
                 color: LinkStyle.muted; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Image {
@@ -110,8 +124,12 @@ ApplicationWindow {
                 sourceSize: Qt.size(300, 300); smooth: false; cache: false
                 source: backend.pairingUri ? "image://qr/" + encodeURIComponent(backend.pairingUri) : ""
             }
-            Text { text: "O código expira em 5 minutos."; color: LinkStyle.muted; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
-            Btn { text: "Cancelar"; Layout.alignment: Qt.AlignRight; onClicked: pairPopup.close() }
+            Text { text: backend.pairingUri ? "O código expira em 5 minutos." : "O código expirou."; color: LinkStyle.muted; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Btn { text: "Gerar outro"; visible: !backend.pairingUri; primary: true; onClicked: backend.startPairing() }
+                Btn { text: "Cancelar"; onClicked: pairPopup.close() }
+            }
         }
     }
 
@@ -121,9 +139,9 @@ ApplicationWindow {
         z: 1000
         function show(t) { label.text = t; opacity = 1; hide.restart() }
         anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 24
-        width: label.implicitWidth + 36; height: 40; radius: 20; color: "#2b2b2f"; opacity: 0
+        width: Math.min(label.implicitWidth + 36, win.width - 48); height: 40; radius: 20; color: "#2b2b2f"; opacity: 0
         Behavior on opacity { NumberAnimation { duration: 180 } }
-        Text { id: label; anchors.centerIn: parent; color: "white"; textFormat: Text.PlainText }
+        Text { id: label; anchors.centerIn: parent; width: Math.min(implicitWidth, parent.width - 36); elide: Text.ElideRight; color: "white"; textFormat: Text.PlainText }
         Timer { id: hide; interval: 3500; onTriggered: toast.opacity = 0 }
     }
 }

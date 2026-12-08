@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
@@ -20,7 +21,6 @@ import java.security.MessageDigest
  * instante para ler.
  */
 object ClipSync {
-    @Volatile private var lastHash = ""
     @Volatile private var ignoreUntil = 0L
     @Volatile private var lastLaunch = 0L
     private var watcher: Thread? = null
@@ -32,20 +32,23 @@ object ClipSync {
         a.getSystemService(ClipboardManager::class.java).addPrimaryClipChangedListener { sendCurrent(a) }
     }
 
+    private fun lastHash(c: Context) = Prefs(c).clipHash
+    private fun remember(c: Context, h: String) { Prefs(c).clipHash = h }
+
     fun setTextFromPc(c: Context, text: String) {
-        lastHash = hash(text.toByteArray()); ignoreUntil = SystemClock.elapsedRealtime() + 2000
+        remember(c, hash(text.toByteArray())); ignoreUntil = SystemClock.elapsedRealtime() + 2000
         c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("LinuxLink", text))
     }
 
     fun setImageFromPc(c: Context, f: File) {
-        lastHash = hash(f.readBytes()); ignoreUntil = SystemClock.elapsedRealtime() + 2000
+        remember(c, hash(f.readBytes())); ignoreUntil = SystemClock.elapsedRealtime() + 2000
         val uri = FileProvider.getUriForFile(c, "com.linuxlink.app.files", f)
         c.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newUri(c.contentResolver, "LinuxLink", uri))
     }
 
-    /** Envia o que está copiado, se for novo. Só funciona quando temos o foco. */
-    fun sendCurrent(c: Context): Boolean {
+    /** Envia o que está copiado, se for novo (ou sempre, com force). Só funciona quando temos o foco. */
+    fun sendCurrent(c: Context, force: Boolean = false): Boolean {
         if (!LinkClient.connected) return false
         val clip = try { c.getSystemService(ClipboardManager::class.java).primaryClip } catch (e: Exception) { null } ?: return false
         // senhas marcadas como sensíveis não saem do celular
@@ -57,17 +60,17 @@ object ClipSync {
             val data = try { c.contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Exception) { null } ?: return false
             if (data.size > 25 * 1024 * 1024) return false
             val h = hash(data)
-            if (h == lastHash) return false
-            lastHash = h
+            if (!force && h == lastHash(c)) return false
+            remember(c, h)
             Transfers.sendBytes(c, "clipboard.png", mime, "clipboard", data)
             return true
         }
         val text = item.text?.toString()
         if (text.isNullOrEmpty() || text.length > 500_000) return false
         val h = hash(text.toByteArray())
-        if (h == lastHash) return false
+        if (!force && h == lastHash(c)) return false
         if (!LinkClient.send("clipboard", "text" to text)) return false
-        lastHash = h
+        remember(c, h)
         return true
     }
 
@@ -97,16 +100,34 @@ object ClipSync {
     }
 }
 
-/** Tela invisível: ganha o foco, lê a área de transferência e fecha. */
+/** Tela invisível: ganha o foco, lê a área de transferência e fecha. "manual" = pedido pelo botão. */
 class ClipReaderActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) finish() }, 1500)
+        Sync.ensure(this)
+        Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) finish() }, 4000)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || isFinishing) return
-        ClipSync.sendCurrent(this)
+        if (!hasFocus || isFinishing || done) return
+        done = true
+        if (!intent.getBooleanExtra("manual", false)) { ClipSync.sendCurrent(this); close(); return }
+        // a conexão pode estar voltando: espera um pouco, ainda com o foco
+        val h = Handler(Looper.getMainLooper())
+        fun attempt(left: Int) {
+            if (isFinishing) return
+            if (!LinkClient.connected && left > 0) { h.postDelayed({ attempt(left - 1) }, 200); return }
+            val msg = if (ClipSync.sendCurrent(this, force = true)) "Enviado ao PC"
+                      else if (!LinkClient.connected) "PC não conectado" else "Não há nada copiado para enviar"
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+            close()
+        }
+        attempt(15)
+    }
+
+    private var done = false
+
+    private fun close() {
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)

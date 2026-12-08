@@ -55,6 +55,7 @@ class CastService : Service() {
     private var height = 0
     private var config = ByteArray(0)
     private var waitKey = false
+    private var askedKey = 0L
 
     private val rotation = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
@@ -161,7 +162,15 @@ class CastService : Service() {
     private fun send(c: MediaCodec, data: ByteArray, key: Boolean) {
         if (LinkClient.queueSize() > 1_500_000) waitKey = true   // rede atrasada: pula até o próximo quadro-chave
         if (waitKey) {
-            if (!key) { c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }); return }
+            if (!key) {
+                // pedir quadro-chave a cada quadro descartado só piora o engarrafamento
+                val now = SystemClock.elapsedRealtime()
+                if (now - askedKey > 1000) {
+                    askedKey = now
+                    c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                }
+                return
+            }
             waitKey = false
         }
         val head = if (key) config else ByteArray(0)
@@ -177,7 +186,7 @@ class CastService : Service() {
         try { display?.release(); codec?.stop(); codec?.release(); surface?.release(); projection?.stop() } catch (e: Exception) {}
         codec = null; display = null; projection = null
         if (::thread.isInitialized) thread.quitSafely()
-        ControlAccess.set(this, false)
+        ControlAccess.release(this)
         LinkClient.send("cast_stop")
         super.onDestroy()
     }

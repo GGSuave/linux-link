@@ -10,6 +10,10 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
@@ -33,6 +37,24 @@ object Transfers {
         var got = 0L
     }
     private val incoming = ConcurrentHashMap<Int, Incoming>()
+    private val cancelled: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+    /** O que aparece no cartão de progresso do app. */
+    var label by mutableStateOf("")
+        private set
+    var progress by mutableFloatStateOf(0f)
+        private set
+    private var currentOut = 0
+
+    private fun show(text: String, done: Long, size: Long) {
+        val p = if (size > 0) (done.toFloat() / size).coerceIn(0f, 1f) else 0f
+        main.post { label = text; progress = p }
+    }
+    private fun hide() { main.post { label = ""; progress = 0f } }
+
+    /** O PC recusou ou cancelou o envio deste arquivo. */
+    fun cancel(tid: Int) { cancelled.add(tid) }
+    fun cancelSending() { if (currentOut != 0) cancel(currentOut) }
 
     private fun toast(c: Context, t: String) { main.post { Toast.makeText(c, t, Toast.LENGTH_SHORT).show() } }
 
@@ -71,8 +93,12 @@ object Transfers {
         val tid = ByteBuffer.wrap(b.substring(0, 4).toByteArray()).int
         if (tid == 0) { MonitorStream.push(b.substring(4).toByteArray()); return }
         val t = incoming[tid] ?: return
-        try { val d = b.substring(4).toByteArray(); t.out.write(d); t.got += d.size }
-        catch (e: Exception) { incoming.remove(tid); finish(t, false) }
+        try {
+            val d = b.substring(4).toByteArray()
+            val before = if (t.size > 0) t.got * 50 / t.size else 0
+            t.out.write(d); t.got += d.size
+            if (t.size > 1_000_000 && t.got * 50 / t.size != before) show("Recebendo ${t.name}", t.got, t.size)
+        } catch (e: Exception) { incoming.remove(tid); finish(t, false) }
     }
 
     fun end(c: Context, o: JSONObject) {
@@ -83,6 +109,7 @@ object Transfers {
     fun abortAll() { incoming.keys.toList().forEach { k -> incoming.remove(k)?.let { finish(it, false) } } }
 
     private fun finish(t: Incoming, ok: Boolean) {
+        hide()
         try { t.out.close(); t.done(ok) } catch (e: Exception) {}
     }
 
@@ -115,19 +142,29 @@ object Transfers {
                 var wait = 0
                 while (!LinkClient.connected && wait++ < 60) Thread.sleep(100)
                 val tid = nextTid.getAndIncrement()
+                val session = LinkClient.session
+                fun alive() = LinkClient.session == session && tid !in cancelled
+                if (purpose == "file") { currentOut = tid; show("Enviando $name", 0, size) }
                 var ok = LinkClient.send("file_start", "tid" to tid, "name" to name, "mime" to mime,
                     "purpose" to purpose, "size" to size)
                 val buf = ByteArray(CHUNK + 4)
                 ByteBuffer.wrap(buf).putInt(tid)
+                var sent = 0L
                 try {
-                    while (ok) {
+                    while (ok && alive()) {
                         val n = input.read(buf, 4, CHUNK)
                         if (n < 0) break
-                        while (LinkClient.connected && LinkClient.queueSize() > 4L * 1024 * 1024) Thread.sleep(10)
-                        ok = LinkClient.sendBinary(buf.toByteString(0, n + 4))
+                        while (alive() && LinkClient.connected && LinkClient.queueSize() > 4L * 1024 * 1024) Thread.sleep(10)
+                        ok = alive() && LinkClient.sendBinary(buf.toByteString(0, n + 4))
+                        sent += n
+                        if (purpose == "file") show("Enviando $name", sent, size)
                     }
                 } catch (e: Exception) { ok = false }
-                if (ok) ok = LinkClient.send("file_end", "tid" to tid)
+                // cancelado aqui: o fim antecipado faz o PC descartar o pedaço
+                val sameSession = LinkClient.session == session
+                ok = ok && alive() && sent == size
+                if (sameSession) { val ended = LinkClient.send("file_end", "tid" to tid); ok = ok && ended }
+                cancelled.remove(tid); currentOut = 0; hide()
                 if (purpose == "file") toast(c, if (ok) "Enviado: $name" else "Falha ao enviar $name")
             }
         }

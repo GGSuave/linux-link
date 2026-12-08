@@ -47,6 +47,11 @@ object LinkClient {
     private const val USB = "127.0.0.1"
     @Volatile var usb = false
         private set
+    /** Muda a cada conexão aceita ou derrubada: um envio começado numa não continua na outra. */
+    @Volatile var session = 0
+        private set
+    private val wake = java.util.concurrent.Semaphore(0)
+    @Volatile private var onWifi = true
 
     fun init(c: Context) {
         if (::app.isInitialized) return
@@ -84,12 +89,23 @@ object LinkClient {
     @Synchronized fun stop() {
         running = false
         generation++
-        ws?.cancel(); ws = null
+        session++
+        val had = ws
+        ws = null
+        had?.cancel()
         thread?.interrupt(); thread = null
         setState("Desconectado", false)
+        // espelhamento, segunda tela e transferências morrem junto com a conexão
+        if (had != null) onDrop?.invoke()
     }
 
     fun restart() { stop(); start() }
+
+    /** A rede mudou: tenta agora, sem esperar o intervalo. */
+    fun networkChanged(wifi: Boolean) {
+        onWifi = wifi
+        if (wifi && !connected) wake.release()
+    }
 
     /** Chamado pela descoberta mDNS: promove o IP encontrado e reconecta se estiver offline. */
     fun onDiscovered(host: String, port: Int) {
@@ -164,6 +180,10 @@ object LinkClient {
                         else hello.put("secret", prefs.secret)
                         w.send(hello.toString())
                     }
+                    private fun linked() {
+                        usb = host == USB; session++
+                        setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                    }
                     override fun onMessage(w: WebSocket, text: String) {
                         if (!alive()) return
                         val o = try { JSONObject(text) } catch (e: Exception) { return }
@@ -171,11 +191,11 @@ object LinkClient {
                             "paired" -> {
                                 prefs.secret = o.getString("secret"); prefs.pendingToken = ""
                                 prefs.pcName = o.optString("name"); main.post { pcName = prefs.pcName }
-                                usb = host == USB; setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                                linked()
                             }
                             "welcome" -> {
                                 prefs.pcName = o.optString("name", prefs.pcName); main.post { pcName = prefs.pcName }
-                                usb = host == USB; setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                                linked()
                             }
                             "use_usb" -> if (!usb) main.post { restart() }
                             "error" -> if (sentToken && prefs.secret.isNotEmpty()) {
@@ -191,11 +211,13 @@ object LinkClient {
                                 w.close(1000, null)
                             }
                             "unpaired" -> main.post { unpair() }
-                            "file_start", "file_end" -> rawHandlers[o.optString("type")]?.invoke(o)
+                            "file_start", "file_end", "file_cancel" -> rawHandlers[o.optString("type")]?.invoke(o)
                             else -> handlers[o.optString("type")]?.let { h -> main.post { h(o) } }
                         }
                     }
                     override fun onMessage(w: WebSocket, bytes: ByteString) { if (alive()) onBytes?.invoke(bytes) }
+                    // sem responder aqui o OkHttp só percebe o fechamento quando o ping falha
+                    override fun onClosing(w: WebSocket, code: Int, reason: String) { w.close(1000, null) }
                     override fun onClosed(w: WebSocket, code: Int, reason: String) { closed.countDown() }
                     override fun onFailure(w: WebSocket, t: Throwable, r: Response?) {
                         // um tropeço isolado não vira aviso: só falhas repetidas
@@ -209,13 +231,18 @@ object LinkClient {
                 try { closed.await() } catch (e: InterruptedException) { return }
                 if (!alive()) return
                 ws = null
+                session++
                 onDrop?.invoke()
                 setState("Desconectado", false)
                 if (everOpened) { backoff = if (rejected) 30000L else 1000L; break }
             }
             if (!alive()) return
-            try { Thread.sleep(backoff) } catch (e: InterruptedException) { return }
-            backoff = (backoff * 2).coerceAtMost(15000L)
+            // fora do Wi-Fi não há o que achar: espera mais e poupa bateria
+            try {
+                wake.drainPermits()
+                if (wake.tryAcquire(backoff, TimeUnit.MILLISECONDS)) { backoff = 1000L; continue }
+            } catch (e: InterruptedException) { return }
+            backoff = (backoff * 2).coerceAtMost(if (onWifi) 15000L else 120000L)
         }
     }
 

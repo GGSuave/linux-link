@@ -9,7 +9,10 @@ import android.content.pm.PackageManager
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.provider.Settings
+import android.graphics.PixelFormat
+import android.view.View
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -17,8 +20,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
 
 /**
- * Liga e desliga o serviço de Acessibilidade sozinho, para ele existir só durante o espelhamento
- * (apps de banco costumam reclamar quando há um ligado). Exige WRITE_SECURE_SETTINGS, dada por adb.
+ * O dono liga o serviço nas telas do próprio Android. Opcionalmente ele é desligado depois do
+ * espelhamento (apps de banco costumam reclamar). Quem já tinha dado WRITE_SECURE_SETTINGS
+ * continua com o liga/desliga automático.
  */
 object ControlAccess {
     private fun component(c: Context) = ComponentName(c, ControlService::class.java)
@@ -30,6 +34,14 @@ object ControlAccess {
         ?.split(':')?.filter { it.isNotBlank() } ?: emptyList()
 
     fun enabled(c: Context) = list(c).any { ComponentName.unflattenFromString(it) == component(c) }
+
+    /** Desligar depois de usar? A cópia pela Acessibilidade precisa dele sempre ligado. */
+    fun offAfterUse(c: Context) = Prefs(c).let { !it.clipByAccess && it.offAfterUse(canToggle(c)) }
+
+    fun release(c: Context) {
+        if (!offAfterUse(c)) return
+        if (canToggle(c)) set(c, false) else ControlService.instance?.disableSelf()
+    }
 
     fun set(c: Context, on: Boolean) {
         if (!canToggle(c) || enabled(c) == on) return
@@ -47,7 +59,32 @@ object ControlAccess {
 class ControlService : AccessibilityService() {
     override fun onServiceConnected() { instance = this; CastService.running?.announce() }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    /** Percebe o toque em "Copiar" e lê a área de transferência. */
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || !LinkClient.connected) return
+        if (!Prefs(this).clipByAccess || ClipSync.canAuto(this)) return
+        val labels = e.text.map { it.toString() } + listOfNotNull(e.contentDescription?.toString())
+        if (labels.any { it.trim().lowercase() in COPY_LABELS }) Handler(mainLooper).postDelayed({ readClipboard() }, 300)
+    }
+
+    /** Só quem tem o foco lê a área de transferência: uma janela de 1 ponto, por um instante. */
+    private fun readClipboard() {
+        val wm = getSystemService(WindowManager::class.java)
+        var shown = true
+        lateinit var view: View
+        fun remove() { if (shown) { shown = false; try { wm.removeView(view) } catch (e: Exception) {} } }
+        view = object : View(this) {
+            override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+                super.onWindowFocusChanged(hasWindowFocus)
+                if (hasWindowFocus && shown) { ClipSync.sendCurrent(this@ControlService); post { remove() } }
+            }
+        }
+        view.isFocusable = true
+        val params = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+        try { wm.addView(view, params) } catch (e: Exception) { return }
+        view.postDelayed({ remove() }, 1000)
+    }
     override fun onInterrupt() {}
 
     fun handle(o: JSONObject) {
@@ -101,5 +138,9 @@ class ControlService : AccessibilityService() {
         })
     }
 
-    companion object { @Volatile var instance: ControlService? = null }
+    companion object {
+        @Volatile var instance: ControlService? = null
+        private val COPY_LABELS = setOf("copiar", "copy", "recortar", "cortar", "cut", "copiar texto",
+            "copiar link", "copiar mensagem", "copy text", "copy link")
+    }
 }

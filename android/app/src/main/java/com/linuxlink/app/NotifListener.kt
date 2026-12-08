@@ -2,22 +2,41 @@ package com.linuxlink.app
 
 import android.app.Notification
 import android.app.RemoteInput
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import org.json.JSONArray
 import org.json.JSONObject
 
 class NotifListener : NotificationListenerService() {
     private val replies = HashMap<String, Notification.Action>()
+    private val resend = { sendActive() }
 
     override fun onListenerConnected() {
         Sync.ensure(this)
+        LinkClient.onLinkedListeners.add(resend)
+        if (LinkClient.connected) sendActive()
         LinkClient.handlers["notif_dismiss"] = { o -> cancelNotification(o.optString("key")) }
         LinkClient.handlers["notif_reply"] = { o -> reply(o.optString("key"), o.optString("text")) }
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    override fun onListenerDisconnected() {
+        LinkClient.onLinkedListeners.remove(resend)
+        requestRebind(ComponentName(this, NotifListener::class.java))
+    }
+
+    /** Ao reconectar: manda o que continua na barra, sem alertar de novo no PC. */
+    private fun sendActive() {
+        val active = try { activeNotifications } catch (e: Exception) { null } ?: return
+        LinkClient.send("notif", "action" to "active", "keys" to JSONArray(active.map { it.key }))
+        active.sortedBy { it.postTime }.forEach { post(it, true) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) = post(sbn, false)
+
+    private fun post(sbn: StatusBarNotification, silent: Boolean) {
         if (sbn.packageName == packageName || sbn.isOngoing) return
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -31,7 +50,7 @@ class NotifListener : NotificationListenerService() {
         if (action != null) replies[sbn.key] = action else replies.remove(sbn.key)
         LinkClient.send(JSONObject().put("type", "notif").put("action", "post").put("key", sbn.key)
             .put("app", app).put("pkg", sbn.packageName).put("title", title).put("text", text)
-            .put("replyable", action != null))
+            .put("replyable", action != null).put("silent", silent))
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

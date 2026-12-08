@@ -1,7 +1,7 @@
+// Servidor, pareamento, sessões, notificações, área de transferência e descoberta.
 #include "Backend.h"
 #include <QCryptographicHash>
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusObjectPath>
 #include <QDBusMessage>
@@ -9,6 +9,7 @@
 #include <QDBusReply>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QBuffer>
@@ -28,6 +29,7 @@
 #include <QTimer>
 
 static constexpr quint16 kPort = 48484;
+static constexpr qint64 kSilenceMs = 35000;   // sem nenhum sinal por isso tudo = caiu
 static const char *kNotifSvc = "org.freedesktop.Notifications";
 static const char *kNotifPath = "/org/freedesktop/Notifications";
 
@@ -48,6 +50,7 @@ static bool constEq(const QString &a, const QString &b) {
 Backend::Backend(QObject *parent) : QObject(parent) {
     m_cfgDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     QDir().mkpath(m_cfgDir);
+    m_clock.start();
 }
 
 bool Backend::ensureCert() {
@@ -89,6 +92,7 @@ bool Backend::start() {
     }
     qInfo() << "LinuxLink escutando na porta" << m_server->serverPort();
     loadDevices();
+    loadMuted();
     publishMdns();
 
     // Notificações (D-Bus)
@@ -96,6 +100,7 @@ bool Backend::start() {
     QDBusInterface ni(kNotifSvc, kNotifPath, kNotifSvc, bus);
     QDBusReply<QStringList> caps = ni.call("GetCapabilities");
     m_inlineReply = caps.isValid() && caps.value().contains("inline-reply");
+    m_bodyMarkup = caps.isValid() && caps.value().contains("body-markup");
     bus.connect(kNotifSvc, kNotifPath, kNotifSvc, "ActionInvoked", this, SLOT(onNotifActionInvoked(uint,QString)));
     bus.connect(kNotifSvc, kNotifPath, kNotifSvc, "NotificationReplied", this, SLOT(onNotifReplied(uint,QString)));
     bus.connect(kNotifSvc, kNotifPath, kNotifSvc, "NotificationClosed", this, SLOT(onNotifClosed(uint,uint)));
@@ -106,6 +111,8 @@ bool Backend::start() {
     });
     m_pump.setInterval(5);
     connect(&m_pump, &QTimer::timeout, this, &Backend::pumpTransfers);
+    connect(&m_heartbeat, &QTimer::timeout, this, &Backend::heartbeat);
+    m_heartbeat.start(10000);
     connect(&m_usbTimer, &QTimer::timeout, this, &Backend::pollUsb);
     m_usbTimer.start(3000);
     return true;
@@ -129,29 +136,66 @@ void Backend::saveDevices() const {
     QJsonArray a;
     for (const auto &d : m_devices)
         a.append(QJsonObject{{"id", d.id}, {"name", d.name}, {"model", d.model}, {"secret", d.secret}});
-    QFile f(m_cfgDir + "/devices.json");
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        f.write(QJsonDocument(a).toJson());
-        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    }
+    QSaveFile f(m_cfgDir + "/devices.json");
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    f.write(QJsonDocument(a).toJson());
+    f.commit();
 }
 
 QVariantList Backend::devices() const {
+    QList<Device> sorted = m_devices.values();
+    std::sort(sorted.begin(), sorted.end(), [](const Device &a, const Device &b) {
+        return a.name == b.name ? a.id < b.id : a.name.localeAwareCompare(b.name) < 0;
+    });
     QVariantList l;
-    for (const auto &d : m_devices)
+    for (const auto &d : std::as_const(sorted))
         l << QVariantMap{{"id", d.id}, {"name", d.name}, {"online", d.online},
                          {"usb", viaUsb(d)}, {"battery", d.battery}, {"charging", d.charging}};
+    return l;
+}
+
+void Backend::setScope(const QString &id) {
+    if (id == m_scope || (!id.isEmpty() && !m_devices.contains(id))) return;
+    m_scope = id;
+    closeThread();
+    emit scopeChanged();
+    emit notificationsChanged();
+    emit transfersChanged();
+    emit photosChanged();
+    emit threadsChanged();
+}
+
+bool Backend::online(const QString &devId) const {
+    const auto it = m_devices.constFind(devId);
+    return it != m_devices.constEnd() && it->online;
+}
+
+QStringList Backend::targets() const {
+    QStringList l;
+    for (const auto &d : m_devices)
+        if (d.online && inScope(d.id)) l << d.id;
     return l;
 }
 
 void Backend::forgetDevice(const QString &id) {
     auto it = m_devices.find(id);
     if (it == m_devices.end()) return;
-    if (it->sock) { send(it->sock, {{"type", "unpaired"}}); it->sock->close(); }
-    m_devices.erase(it);
+    QWebSocket *s = it->sock;
+    if (s) send(s, {{"type", "unpaired"}});
+    dropSession(id);
+    it = m_devices.find(id);
+    it->sock = nullptr;
+    it->online = false;
+    for (int i = m_notifs.size() - 1; i >= 0; --i)
+        if (m_notifs[i].toMap()["devId"].toString() == id) removeNotification(m_notifs[i].toMap()["full"].toString());
+    m_photos.remove(id); m_photoNext.remove(id); m_threads.remove(id);
+    m_devices.remove(id);
+    if (s) s->close();
     if (id == m_usedTokenDevice) m_usedToken.clear();
     saveDevices();
-    pickCurrent();
+    if (m_scope == id) setScope({});
+    emit photosChanged(); emit threadsChanged();
     emit devicesChanged();
 }
 
@@ -189,22 +233,40 @@ void Backend::onNewConnection() {
     connect(s, &QWebSocket::textMessageReceived, this, &Backend::onText);
     connect(s, &QWebSocket::binaryMessageReceived, this, &Backend::onBinary);
     connect(s, &QWebSocket::disconnected, this, &Backend::onDisconnected);
+    connect(s, &QWebSocket::pong, this, [this, s] { s->setProperty("seen", m_clock.elapsed()); });
     s->setProperty("devId", QString());
+    s->setProperty("seen", m_clock.elapsed());
     QTimer::singleShot(10000, s, [s] { if (s->property("devId").toString().isEmpty()) s->close(); });
+}
+
+// Sem isto o PC só descobre que o celular saiu da rede quando o TCP desiste.
+void Backend::heartbeat() {
+    QList<QWebSocket *> dead;
+    for (const auto &d : std::as_const(m_devices)) {
+        if (!d.online || !d.sock) continue;
+        if (m_clock.elapsed() - d.sock->property("seen").toLongLong() > kSilenceMs) dead << d.sock;
+        else d.sock->ping();
+    }
+    for (QWebSocket *s : std::as_const(dead)) {
+        qInfo() << "sem resposta, encerrando conexao";
+        s->abort();
+    }
 }
 
 void Backend::send(QWebSocket *s, const QJsonObject &o) {
     if (s) s->sendTextMessage(QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
 }
 
-void Backend::broadcast(const QJsonObject &o, const QString &exceptId) {
-    for (auto &d : m_devices)
-        if (d.online && d.id != exceptId) send(d.sock, o);
+bool Backend::sendTo(const QString &devId, const QJsonObject &o) {
+    if (!online(devId)) { emit info("O aparelho está offline"); return false; }
+    send(m_devices[devId].sock, o);
+    return true;
 }
 
 void Backend::onText(const QString &msg) {
     auto *s = qobject_cast<QWebSocket *>(sender());
     if (!s || msg.size() > 4000000) return;
+    s->setProperty("seen", m_clock.elapsed());
     const auto o = QJsonDocument::fromJson(msg.toUtf8()).object();
     const QString id = s->property("devId").toString();
     if (id.isEmpty()) {
@@ -212,17 +274,20 @@ void Backend::onText(const QString &msg) {
         return;
     }
     auto it = m_devices.find(id);
-    if (it != m_devices.end()) handleMessage(*it, o);
+    if (it != m_devices.end() && it->sock == s) handleMessage(*it, o);
 }
 
 void Backend::handleHello(QWebSocket *s, const QJsonObject &o) {
     const QString id = o["id"].toString(), name = o["name"].toString();
     const QString token = o["token"].toString(), secret = o["secret"].toString();
-    if (id.isEmpty() || id.size() > 64) { s->close(); return; }
+    if (id.isEmpty() || id.size() > 64 || id.contains('|')) { s->close(); return; }
+
+    QWebSocket *old = m_devices.value(id).sock;
 
     if (!token.isEmpty() && !m_token.isEmpty() && constEq(token, m_token)
         && QDateTime::currentDateTimeUtc() < m_tokenExpiry) {
         Device d; d.id = id; d.name = name.left(64); d.secret = randomHex(32);
+        if (old) dropSession(id);
         m_devices.insert(id, d);
         saveDevices();
         m_usedToken = token; m_usedTokenDevice = id; m_usedTokenExpiry = m_tokenExpiry;
@@ -243,8 +308,14 @@ void Backend::handleHello(QWebSocket *s, const QJsonObject &o) {
         s->close();
         return;
     }
+    // conexão nova no lugar de uma que ainda parecia viva: o que estava em andamento morre com ela
+    if (old && old != s) {
+        dropSession(id);
+        m_devices[id].sock = nullptr;
+        m_devices[id].online = false;
+        old->close();
+    }
     Device &d = m_devices[id];
-    if (d.sock && d.sock != s) { if (id == m_castDev) endCast(); if (id == m_monitorDev) stopMonitor(); d.sock->close(); }
     d.sock = s; d.online = true;
     // apps antigos não mandam "model": o próprio nome era o modelo
     const QString model = o["model"].toString(name).left(64);
@@ -255,15 +326,28 @@ void Backend::handleHello(QWebSocket *s, const QJsonObject &o) {
         saveDevices();
     }
     s->setProperty("devId", id);
-    pickCurrent();
     emit devicesChanged();
+}
+
+// Tudo que depende da conexão atual de um aparelho.
+void Backend::dropSession(const QString &devId) {
+    abortTransfers(devId);
+    endCast(devId);
+    if (devId == m_monitorDev) stopMonitor();
+    clearCall(devId);
 }
 
 void Backend::onDisconnected() {
     auto *s = qobject_cast<QWebSocket *>(sender());
     const QString id = s->property("devId").toString();
-    auto it = m_devices.find(id);
-    if (it != m_devices.end() && it->sock == s) { qInfo() << "desconectado:" << it->name << s->closeCode() << s->errorString(); it->online = false; it->sock = nullptr; abortTransfers(id); if (id == m_castDev) endCast(); if (id == m_monitorDev) stopMonitor(); pickCurrent(); emit devicesChanged(); }
+    const auto found = m_devices.constFind(id);
+    if (found != m_devices.constEnd() && found->sock == s) {
+        qInfo() << "desconectado:" << found->name << s->closeCode() << s->errorString();
+        m_devices[id].online = false;
+        m_devices[id].sock = nullptr;
+        dropSession(id);
+        emit devicesChanged();
+    }
     s->deleteLater();
 }
 
@@ -274,8 +358,17 @@ void Backend::handleMessage(Device &d, const QJsonObject &o) {
         d.battery = o["level"].toInt(-1); d.charging = o["charging"].toBool();
         emit devicesChanged();
     } else if (t == "notif") {
-        if (o["action"].toString() == "remove") removeNotification(d.id, o["key"].toString());
-        else postNotification(d, o);
+        const QString action = o["action"].toString();
+        if (action == "remove") removeNotification(d.id + "|" + o["key"].toString());
+        else if (action == "active") {   // ao reconectar: some o que já foi dispensado no celular
+            QStringList keys;
+            for (const auto &k : o["keys"].toArray()) keys << d.id + "|" + k.toString();
+            for (int i = m_notifs.size() - 1; i >= 0; --i) {
+                const auto n = m_notifs[i].toMap();
+                if (n["devId"].toString() == d.id && !keys.contains(n["full"].toString()))
+                    removeNotification(n["full"].toString());
+            }
+        } else postNotification(d, o);
     } else if (t == "clipboard") {
         applyClipboard(o["text"].toString());
     } else if (t == "ping") {
@@ -284,32 +377,82 @@ void Backend::handleMessage(Device &d, const QJsonObject &o) {
 }
 
 // ---------- notificações ----------
+void Backend::loadMuted() {
+    QFile f(m_cfgDir + "/muted.json");
+    if (!f.open(QIODevice::ReadOnly)) return;
+    for (const auto &v : QJsonDocument::fromJson(f.readAll()).array()) m_muted << v.toString();
+    emit mutedChanged();
+}
+
+void Backend::saveMuted() const {
+    QSaveFile f(m_cfgDir + "/muted.json");
+    if (!f.open(QIODevice::WriteOnly)) return;
+    f.write(QJsonDocument(QJsonArray::fromStringList(m_muted)).toJson());
+    f.commit();
+}
+
+void Backend::muteApp(const QString &app) {
+    if (app.isEmpty() || m_muted.contains(app)) return;
+    m_muted << app;
+    saveMuted();
+    // some só do PC; no celular continuam lá
+    for (int i = m_notifs.size() - 1; i >= 0; --i)
+        if (m_notifs[i].toMap()["app"].toString() == app) removeNotification(m_notifs[i].toMap()["full"].toString());
+    emit mutedChanged();
+}
+
+void Backend::unmuteApp(const QString &app) {
+    if (!m_muted.removeAll(app)) return;
+    saveMuted();
+    emit mutedChanged();
+}
+
+QVariantList Backend::notifications() const {
+    QVariantList l;
+    for (const auto &v : m_notifs)
+        if (inScope(v.toMap()["devId"].toString())) l << v;
+    return l;
+}
+
 void Backend::postNotification(Device &d, const QJsonObject &o) {
     const QString key = o["key"].toString();
     const QString full = d.id + "|" + key;
     const QString app = o["app"].toString(), title = o["title"].toString(), text = o["text"].toString();
     const bool replyable = o["replyable"].toBool();
+    const bool silent = o["silent"].toBool();   // reenvio ao reconectar: só entra na lista
+    if (m_muted.contains(app)) return;
 
-    QStringList actions{"default", ""};
-    if (replyable && m_inlineReply) actions << "inline-reply" << "Responder";
-    QVariantMap hints{{"desktop-entry", "linuxlink"}};
-    QDBusInterface ni(kNotifSvc, kNotifPath, kNotifSvc, QDBusConnection::sessionBus());
-    QDBusReply<uint> r = ni.call("Notify", QString("%1 · %2").arg(app, d.name),
-                                 m_keyToDbus.value(full, 0u), "phone", title.isEmpty() ? app : title,
-                                 text, actions, hints, -1);
-    if (r.isValid()) { m_keyToDbus[full] = r.value(); m_dbusToKey[r.value()] = full; }
+    if (!silent) {
+        QStringList actions{"default", ""};
+        if (replyable && m_inlineReply) actions << "inline-reply" << "Responder";
+        QVariantMap hints{{"desktop-entry", "linuxlink"}};
+        QDBusInterface ni(kNotifSvc, kNotifPath, kNotifSvc, QDBusConnection::sessionBus());
+        // o corpo aceita marcação: sem escapar, quem manda a mensagem poderia injetar links
+        QDBusReply<uint> r = ni.call("Notify", QString("%1 · %2").arg(app, d.name),
+                                     m_keyToDbus.value(full, 0u), "phone", title.isEmpty() ? app : title,
+                                     m_bodyMarkup ? text.toHtmlEscaped() : text, actions, hints, -1);
+        if (r.isValid()) { m_keyToDbus[full] = r.value(); m_dbusToKey[r.value()] = full; }
+    }
 
+    const QVariantMap entry{{"uid", full}, {"full", full}, {"devId", d.id}, {"device", d.name}, {"app", app},
+                            {"title", title}, {"text", text}, {"replyable", replyable},
+                            {"time", QDateTime::currentDateTime().toString("HH:mm")}};
+    int at = -1;
     for (int i = 0; i < m_notifs.size(); ++i)
-        if (m_notifs[i].toMap()["full"].toString() == full) { m_notifs.removeAt(i); break; }
-    m_notifs.prepend(QVariantMap{{"full", full}, {"key", key}, {"device", d.name}, {"app", app},
-                                 {"title", title}, {"text", text}, {"replyable", replyable},
-                                 {"time", QDateTime::currentDateTime().toString("HH:mm")}});
+        if (m_notifs[i].toMap()["full"].toString() == full) { at = i; break; }
+    if (at >= 0 && silent) {
+        QVariantMap kept = entry;
+        kept["time"] = m_notifs[at].toMap()["time"];
+        m_notifs[at] = kept;
+    } else {
+        if (at >= 0) m_notifs.removeAt(at);
+        m_notifs.prepend(entry);
+    }
     while (m_notifs.size() > 100) m_notifs.removeLast();
     emit notificationsChanged();
 }
 
-void Backend::removeNotification(const QString &devId, const QString &key) {
-    const QString full = devId + "|" + key;
+void Backend::removeNotification(const QString &full) {
     if (m_keyToDbus.contains(full)) {
         const uint id = m_keyToDbus.take(full);
         m_dbusToKey.remove(id);
@@ -317,28 +460,32 @@ void Backend::removeNotification(const QString &devId, const QString &key) {
         ni.call(QDBus::NoBlock, "CloseNotification", id);
     }
     for (int i = 0; i < m_notifs.size(); ++i)
-        if (m_notifs[i].toMap()["full"].toString() == full) { m_notifs.removeAt(i); break; }
-    emit notificationsChanged();
+        if (m_notifs[i].toMap()["full"].toString() == full) {
+            m_notifs.removeAt(i);
+            emit notificationsChanged();
+            break;
+        }
 }
 
 void Backend::dismissNotification(const QString &full) {
     const int sep = full.indexOf('|');
     if (sep < 0) return;
-    const QString devId = full.left(sep), key = full.mid(sep + 1);
-    if (m_devices.contains(devId)) send(m_devices[devId].sock, {{"type", "notif_dismiss"}, {"key", key}});
-    removeNotification(devId, key);
+    const QString devId = full.left(sep);
+    if (online(devId)) send(m_devices[devId].sock, {{"type", "notif_dismiss"}, {"key", full.mid(sep + 1)}});
+    removeNotification(full);
 }
 
-void Backend::replyNotification(const QString &full, const QString &text) {
+bool Backend::replyNotification(const QString &full, const QString &text) {
     const int sep = full.indexOf('|');
-    if (sep < 0 || text.trimmed().isEmpty()) return;
-    const QString devId = full.left(sep);
-    if (m_devices.contains(devId))
-        send(m_devices[devId].sock, {{"type", "notif_reply"}, {"key", full.mid(sep + 1)}, {"text", text}});
+    if (sep < 0 || text.trimmed().isEmpty()) return false;
+    return sendTo(full.left(sep), {{"type", "notif_reply"}, {"key", full.mid(sep + 1)}, {"text", text}});
 }
 
 void Backend::onNotifActionInvoked(uint id, const QString &action) {
-    if (id == m_callNotif && (action == "answer" || action == "reject")) { callAction(action); return; }
+    if (action == "answer" || action == "reject") {
+        for (auto it = m_calls.constBegin(); it != m_calls.constEnd(); ++it)
+            if (it->notif == id) { callAction(it.key(), action); return; }
+    }
     if (m_dbusToKey.contains(id) && action == "default") emit showWindowRequested();
 }
 void Backend::onNotifReplied(uint id, const QString &text) {
@@ -390,7 +537,8 @@ void Backend::onClipboardChanged() {
         const QString text = m->text();
         if (text.isEmpty() || text.size() > 500000 || textHash(text) == m_clipHash) return;
         m_clipHash = textHash(text);
-        broadcast({{"type", "clipboard"}, {"text", text}});
+        for (const auto &d : std::as_const(m_devices))
+            if (d.online) send(d.sock, {{"type", "clipboard"}, {"text", text}});
     }
 }
 
@@ -438,4 +586,7 @@ Backend::~Backend() {
         QDBusInterface grp("org.freedesktop.Avahi", m_mdnsGroup, "org.freedesktop.Avahi.EntryGroup", QDBusConnection::systemBus());
         grp.call("Free");
     }
+    // os sockets são filhos do servidor: desliga os sinais antes de destruir o resto
+    for (const auto &d : std::as_const(m_devices))
+        if (d.sock) d.sock->disconnect(this);
 }

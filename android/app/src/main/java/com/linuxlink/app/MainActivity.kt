@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
         setContent { LinkTheme { Surface(Modifier.fillMaxSize()) { App() } } }
     }
 
+    companion object { @Volatile var visible = false }
+
+    override fun onStart() { super.onStart(); visible = true }
+    override fun onStop() { super.onStop(); visible = false }
+
     override fun onResume() {
         super.onResume()
         Sync.ensure(this)
@@ -106,12 +111,14 @@ fun App() {
 
     // Reavalia permissões ao voltar das configurações ou de um pedido de permissão.
     var refresh by remember { mutableIntStateOf(0) }
+    var enabledTick by remember { mutableIntStateOf(0) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val ob = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_RESUME) {
                 listenerOk = hasListenerAccess(ctx)
                 batteryOk = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+                enabledTick++
                 refresh++
             }
         }
@@ -132,18 +139,21 @@ fun App() {
         Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_CONTACTS)
     val callPerms = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
         Manifest.permission.CALL_PHONE, Manifest.permission.ANSWER_PHONE_CALLS)
-    var clipHelp by remember { mutableStateOf(false) }
+    val telephony = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    var enabled by remember { mutableStateOf(Prefs(ctx).enabled) }
+    var clipByAccess by remember { mutableStateOf(Prefs(ctx).clipByAccess) }
     var controlHelp by remember { mutableStateOf(false) }
 
     if (scanning) {
         QrScanner(onResult = { text ->
             scanning = false
-            if (LinkClient.parsePairingUri(text)) { Prefs(ctx).enabled = true; Sync.ensure(ctx); msg = "" }
+            if (LinkClient.parsePairingUri(text)) { Prefs(ctx).enabled = true; enabled = true; Sync.ensure(ctx); msg = "" }
             else msg = "Esse QR code não é do LinuxLink"
         }, onCancel = { scanning = false })
         return
     }
 
+    LaunchedEffect(enabledTick) { enabled = Prefs(ctx).enabled }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(msg) { if (msg.isNotEmpty()) { snackbar.showSnackbar(msg); msg = "" } }
     var confirmUnpair by remember { mutableStateOf(false) }
@@ -158,7 +168,20 @@ fun App() {
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StatusCard(paired)
+            StatusCard(paired, enabled)
+
+            if (paired) SwitchRow("Conexão com o PC", "Desligue para pausar tudo", enabled) {
+                enabled = it; Sync.setEnabled(ctx, it)
+            }
+
+            if (Transfers.label.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(Transfers.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    LinearProgressIndicator(progress = { Transfers.progress }, modifier = Modifier.fillMaxWidth())
+                    if (Transfers.label.startsWith("Enviando"))
+                        TextButton(onClick = { Transfers.cancelSending() }, Modifier.align(Alignment.End)) { Text("Cancelar") }
+                }
+            }
 
             if (LinkClient.problem.isNotEmpty() && !LinkClient.connected) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -183,9 +206,11 @@ fun App() {
             }
 
             key(refresh) {
-                val clipAuto = ClipSync.canAuto(ctx)
-                val pending = !listenerOk || !batteryOk || !clipAuto || !allGranted(photoPerms) ||
-                    !allGranted(smsPerms) || !allGranted(callPerms) || !ControlAccess.canToggle(ctx)
+                val notifOk = Build.VERSION.SDK_INT < 33 || PhoneData.has(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                val overlayOk = Settings.canDrawOverlays(ctx)
+                val controlOk = ControlAccess.canToggle(ctx) || ControlAccess.enabled(ctx)
+                val pending = !listenerOk || !batteryOk || !notifOk || !overlayOk || !controlOk || !allGranted(photoPerms) ||
+                    (telephony && (!allGranted(smsPerms) || !allGranted(callPerms)))
                 if (pending) SectionTitle("Para ativar")
                 if (!listenerOk) PermCard("Notificações", "Necessário também para ficar conectado em segundo plano", Icons.Filled.Notifications) {
                     ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -193,11 +218,41 @@ fun App() {
                 if (!batteryOk) PermCard("Segundo plano", "Para a conexão não cair com a tela apagada", Icons.Filled.Settings) {
                     ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
                 }
-                if (!ControlAccess.canToggle(ctx)) PermCard("Controle pelo PC", "Clicar e digitar durante o espelhamento", Icons.Filled.Phone) { controlHelp = true }
-                if (!clipAuto) PermCard("Cópia automática", "Enviar ao PC tudo que você copiar", Icons.Filled.Share) { clipHelp = true }
+                if (!notifOk) PermCard("Avisos do app", "Botão para parar o espelhamento e pedidos do PC", Icons.Filled.Warning) {
+                    perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                }
+                if (!overlayOk) PermCard("Abrir pelo PC", "Abrir o espelhamento e a segunda tela sem tocar no aparelho", Icons.Filled.Share) {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                }
+                if (!controlOk) PermCard("Controle pelo PC", "Clicar e digitar durante o espelhamento", Icons.Filled.Phone) { controlHelp = true }
                 if (!allGranted(photoPerms)) PermCard("Fotos", "Ver suas fotos no PC", Icons.Filled.Face) { perms.launch(photoPerms) }
-                if (!allGranted(smsPerms)) PermCard("SMS e contatos", "Ler e enviar SMS pelo PC", Icons.Filled.Email) { perms.launch(smsPerms) }
-                if (!allGranted(callPerms)) PermCard("Chamadas", "Atender, recusar e ligar pelo PC", Icons.Filled.Call) { perms.launch(callPerms) }
+                if (telephony && !allGranted(smsPerms)) PermCard("SMS e contatos", "Ler e enviar SMS pelo PC", Icons.Filled.Email) { perms.launch(smsPerms) }
+                if (telephony && !allGranted(callPerms)) PermCard("Chamadas", "Atender, recusar e ligar pelo PC", Icons.Filled.Call) { perms.launch(callPerms) }
+
+                if (paired) {
+                    SectionTitle("Área de transferência")
+                    Text("O que você copia no PC chega aqui sozinho. Daqui para o PC: selecione um texto e toque em “Enviar para o PC”, use o botão dos Ajustes rápidos ou ative a opção abaixo.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (!ClipSync.canAuto(ctx)) SwitchRow("Cópia automática", "Envia ao tocar em “Copiar”. Usa a Acessibilidade, sempre ligada", clipByAccess) {
+                        clipByAccess = it; Prefs(ctx).clipByAccess = it
+                        if (it && !ControlAccess.enabled(ctx)) {
+                            if (ControlAccess.canToggle(ctx)) ControlAccess.set(ctx, true) else controlHelp = true
+                        }
+                        refresh++
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) OutlinedButton(onClick = {
+                        ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                            ComponentName(ctx, ClipTile::class.java), "Enviar cópia",
+                            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_stat), ctx.mainExecutor) {}
+                    }, Modifier.fillMaxWidth()) { Text("Adicionar botão “Enviar cópia”") }
+
+                    if (!clipByAccess) {
+                        var off by remember { mutableStateOf(ControlAccess.offAfterUse(ctx)) }
+                        SwitchRow("Desligar o controle depois de usar", "Para apps de banco. Sem isto ele fica ligado", off) {
+                            off = it; Prefs(ctx).setOffAfterUse(it)
+                        }
+                    }
+                }
             }
 
             if (paired) {
@@ -212,18 +267,16 @@ fun App() {
         }
     }
 
-    if (clipHelp) AlertDialog(
-        onDismissRequest = { clipHelp = false },
-        title = { Text("Cópia automática") },
-        text = { Text("O Android só libera isso pelo computador, uma única vez:\n\n1. Ative a Depuração USB no celular.\n2. Ligue o cabo no PC.\n3. Rode o script “ativar-copia-automatica.sh” da Área de trabalho.\n\nDepois, abra este app e toque em Permitir quando o Android perguntar sobre os registros.") },
-        confirmButton = { TextButton(onClick = { clipHelp = false }) { Text("Entendi") } },
-    )
-
     if (controlHelp) AlertDialog(
         onDismissRequest = { controlHelp = false },
-        title = { Text("Controle pelo PC") },
-        text = { Text("Rode o script “ativar-copia-automatica.sh” no PC, com o cabo e a Depuração USB, uma única vez. Depois pode desativar o modo desenvolvedor.\n\nAssim o LinuxLink liga a Acessibilidade só durante o espelhamento e desliga em seguida.") },
-        confirmButton = { TextButton(onClick = { controlHelp = false }) { Text("Entendi") } },
+        title = { Text("Ativar a Acessibilidade") },
+        text = { Text("1. Toque em “Abrir Acessibilidade”, entre em “Apps instalados” e ligue “LinuxLink (controle pelo PC)”.\n\n2. Se o Android disser que a configuração é restrita: toque em “Dados do app”, depois em ⋮ › “Permitir configurações restritas”, e repita o passo 1.\n\nNão precisa de computador nem de depuração.") },
+        confirmButton = { TextButton(onClick = {
+            controlHelp = false; ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }) { Text("Abrir Acessibilidade") } },
+        dismissButton = { TextButton(onClick = {
+            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+        }) { Text("Dados do app") } },
     )
 
     if (confirmUnpair) AlertDialog(
@@ -238,7 +291,7 @@ fun App() {
 }
 
 @Composable
-private fun StatusCard(paired: Boolean) {
+private fun StatusCard(paired: Boolean, enabled: Boolean) {
     val c = MaterialTheme.colorScheme
     val on = LinkClient.connected
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
@@ -250,11 +303,23 @@ private fun StatusCard(paired: Boolean) {
             }
             Text(if (paired) LinkClient.pcName.ifEmpty { "Seu PC" } else "Nenhum PC pareado",
                 style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(if (!paired) "Abra o LinuxLink no PC e clique em “Adicionar celular”." else if (!Prefs(LocalContext.current).enabled) "Desligado nos Ajustes rápidos" else LinkClient.state,
+            Text(if (!paired) "Abra o LinuxLink no PC e clique em “Adicionar celular”." else if (!enabled) "Desligado" else LinkClient.state,
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            if (paired && !on && LinkClient.state != "Pareamento recusado")
+            if (paired && enabled && !on && LinkClient.state != "Pareamento recusado")
                 LinearProgressIndicator(Modifier.padding(top = 8.dp).fillMaxWidth(0.6f))
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

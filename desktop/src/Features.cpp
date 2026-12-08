@@ -1,4 +1,4 @@
-// Transferência de arquivos, fotos, SMS, chamadas, espelhamento e seleção de aparelho.
+// Transferência de arquivos, fotos, SMS, chamadas, espelhamento, segunda tela e cabo.
 #include "Backend.h"
 #include "VirtualMonitor.h"
 #include "MirrorReceiver.h"
@@ -14,41 +14,13 @@
 #include <QJsonDocument>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QtEndian>
 
 static constexpr qint64 kChunk = 256 * 1024;
 static constexpr qint64 kMaxFile = 8LL * 1024 * 1024 * 1024;
 static constexpr qint64 kMaxClip = 25 * 1024 * 1024;
-
-// ---------- aparelho atual ----------
-void Backend::setCurrentDevice(const QString &id) {
-    if (id == m_current) return;
-    m_current = id;
-    m_photos.clear(); m_threads.clear(); m_messages.clear(); m_openThread.clear();
-    emit currentChanged(); emit devicesChanged();
-    emit photosChanged(); emit threadsChanged(); emit messagesChanged();
-}
-
-void Backend::pickCurrent() {
-    if (m_devices.contains(m_current) && m_devices[m_current].online) return;
-    for (const auto &d : std::as_const(m_devices))
-        if (d.online) { setCurrentDevice(d.id); return; }
-    if (!m_devices.contains(m_current))
-        setCurrentDevice(m_devices.isEmpty() ? QString() : m_devices.begin()->id);
-}
-
-QVariantMap Backend::current() const {
-    const auto it = m_devices.constFind(m_current);
-    if (it == m_devices.constEnd()) return {{"id", ""}, {"name", ""}, {"online", false}, {"battery", -1}, {"charging", false}, {"usb", false}};
-    return {{"id", it->id}, {"name", it->name}, {"online", it->online}, {"battery", it->battery}, {"charging", it->charging}, {"usb", viaUsb(*it)}};
-}
-
-void Backend::sendCurrent(const QJsonObject &o) {
-    const auto it = m_devices.constFind(m_current);
-    if (it != m_devices.constEnd() && it->online) send(it->sock, o);
-    else emit info("O celular está offline");
-}
 
 // ---------- transferências ----------
 QString Backend::downloadDir() const {
@@ -61,21 +33,30 @@ static QString uniquePath(const QString &dir, QString name) {
     if (name.isEmpty()) name = "arquivo";
     const QFileInfo fi(name);
     QString path = dir + "/" + name;
-    for (int i = 1; QFile::exists(path); ++i)
+    for (int i = 1; QFile::exists(path) || QFile::exists(path + ".part"); ++i)
         path = QString("%1/%2 (%3)%4").arg(dir, fi.completeBaseName()).arg(i)
                    .arg(fi.suffix().isEmpty() ? QString() : "." + fi.suffix());
     return path;
 }
 
-void Backend::setTransfer(const QString &key, const QString &name, bool incoming, double progress,
-                          const QString &state, const QString &path) {
-    const QVariantMap m{{"key", key}, {"name", name}, {"incoming", incoming}, {"progress", progress},
-                        {"state", state}, {"path", path}};
+void Backend::setTransfer(const QString &key, const QString &devId, const QString &name, bool incoming,
+                          double progress, const QString &state, const QString &path) {
+    const bool active = state == "Na fila" || state == "Enviando" || state == "Recebendo";
+    const QVariantMap m{{"uid", key}, {"devId", devId}, {"device", deviceName(devId)}, {"name", name},
+                        {"incoming", incoming}, {"progress", progress}, {"state", state}, {"path", path},
+                        {"active", active}};
     for (int i = 0; i < m_transfers.size(); ++i)
-        if (m_transfers[i].toMap()["key"].toString() == key) { m_transfers[i] = m; emit transfersChanged(); return; }
+        if (m_transfers[i].toMap()["uid"].toString() == key) { m_transfers[i] = m; emit transfersChanged(); return; }
     m_transfers.prepend(m);
     while (m_transfers.size() > 50) m_transfers.removeLast();
     emit transfersChanged();
+}
+
+QVariantList Backend::transfers() const {
+    QVariantList l;
+    for (const auto &v : m_transfers)
+        if (inScope(v.toMap()["devId"].toString())) l << v;
+    return l;
 }
 
 void Backend::startIncoming(const QString &devId, const QJsonObject &o) {
@@ -91,7 +72,7 @@ void Backend::startIncoming(const QString &devId, const QJsonObject &o) {
         in.path = uniquePath(downloadDir(), in.name);
         in.file = std::make_shared<QFile>(in.path + ".part");
         if (!in.file->open(QIODevice::WriteOnly)) { emit info("Não consegui salvar " + in.name); return; }
-        setTransfer("in" + key, QFileInfo(in.path).fileName(), true, 0, "Recebendo");
+        setTransfer("in" + key, devId, QFileInfo(in.path).fileName(), true, 0, "Recebendo");
     }
     m_incoming.insert(key, in);
 }
@@ -99,22 +80,36 @@ void Backend::startIncoming(const QString &devId, const QJsonObject &o) {
 void Backend::onBinary(const QByteArray &data) {
     auto *s = qobject_cast<QWebSocket *>(sender());
     const QString devId = s ? s->property("devId").toString() : QString();
-    if (devId.isEmpty() || data.size() < 4) return;
+    if (devId.isEmpty() || data.size() < 4 || m_devices.value(devId).sock != s) return;
+    s->setProperty("seen", m_clock.elapsed());
     const qint32 tid = qFromBigEndian<qint32>(data.constData());
     if (tid == 0) {   // vídeo do espelhamento
-        if (devId == m_castDev && m_mirror) m_mirror->push(data.mid(4));
+        const auto cast = m_casts.constFind(devId);
+        if (cast != m_casts.constEnd()) cast->receiver->push(data.mid(4));
         return;
     }
     const QString key = devId + "|" + QString::number(tid);
     auto it = m_incoming.find(key);
     if (it == m_incoming.end()) return;
     const QByteArray chunk = data.mid(4);
-    if (it->got + chunk.size() > it->size) { if (it->file) it->file->remove(); m_incoming.erase(it); return; }
-    const int before = it->size ? int(it->got * 50 / it->size) : 0;
+    if (chunk.isEmpty()) return;
+    const QString name = QFileInfo(it->path).fileName();
+    const bool overflow = it->got + chunk.size() > it->size;
+    if (overflow || (it->file && it->file->write(chunk) != chunk.size())) {
+        if (it->file) {
+            it->file->remove();
+            setTransfer("in" + key, devId, name, true, 0, "Falhou");
+            if (!overflow) emit info("Sem espaço para salvar " + name);
+        }
+        m_incoming.erase(it);
+        send(s, {{"type", "file_cancel"}, {"tid", tid}});
+        return;
+    }
+    const int before = int(it->got * 50 / it->size);
     it->got += chunk.size();
-    if (it->file) it->file->write(chunk); else it->buffer += chunk;
-    if (it->file && int(it->got * 50 / it->size) != before)
-        setTransfer("in" + key, QFileInfo(it->path).fileName(), true, double(it->got) / it->size, "Recebendo");
+    if (!it->file) it->buffer += chunk;
+    else if (int(it->got * 50 / it->size) != before)
+        setTransfer("in" + key, devId, name, true, double(it->got) / it->size, "Recebendo");
 }
 
 void Backend::finishIncoming(const QString &devId, int tid) {
@@ -124,14 +119,15 @@ void Backend::finishIncoming(const QString &devId, int tid) {
     const Incoming in = *it;
     m_incoming.erase(it);
     if (in.purpose == "clipboard") { if (in.got == in.size) applyClipboardImage(in.buffer); return; }
+    const bool flushed = in.file->flush();
     in.file->close();
     const QString name = QFileInfo(in.path).fileName();
-    if (in.got != in.size || !in.file->rename(in.path)) {
+    if (!flushed || in.got != in.size || !in.file->rename(in.path)) {
         in.file->remove();
-        setTransfer("in" + key, name, true, 0, "Falhou");
+        setTransfer("in" + key, devId, name, true, 0, "Falhou");
         return;
     }
-    setTransfer("in" + key, name, true, 1, "Recebido", in.path);
+    setTransfer("in" + key, devId, name, true, 1, "Recebido", in.path);
     emit info((in.purpose == "photo" ? "Foto salva: " : "Arquivo recebido: ") + name);
 }
 
@@ -146,54 +142,87 @@ void Backend::queueData(const QString &devId, const QString &name, const QString
         out.file = std::make_shared<QFile>(path);
         if (!out.file->open(QIODevice::ReadOnly)) { emit info("Não consegui ler " + name); return; }
         out.size = out.file->size();
-        setTransfer(out.key, name, false, 0, "Na fila", path);
+        setTransfer(out.key, devId, name, false, 0, "Na fila", path);
     }
     m_outgoing.append(out);
     m_pump.start();
 }
 
 void Backend::sendFiles(const QList<QUrl> &urls) {
-    if (!current()["online"].toBool()) { emit info("O celular está offline"); return; }
+    const QStringList to = targets();
+    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
     QMimeDatabase db;
     for (const QUrl &u : urls) {
         const QFileInfo fi(u.toLocalFile());
         if (!fi.isFile()) { emit info("Só dá para enviar arquivos (não pastas)"); continue; }
-        queueData(m_current, fi.fileName(), db.mimeTypeForFile(fi).name(), "file", fi.absoluteFilePath(), {});
+        for (const QString &id : to)
+            queueData(id, fi.fileName(), db.mimeTypeForFile(fi).name(), "file", fi.absoluteFilePath(), {});
     }
 }
 
+// Um bloco por aparelho a cada passada, para os envios andarem em paralelo.
 void Backend::pumpTransfers() {
     if (m_outgoing.isEmpty()) { m_pump.stop(); return; }
-    Outgoing &o = m_outgoing.first();
-    const auto dev = m_devices.constFind(o.devId);
-    if (dev == m_devices.constEnd() || !dev->online) {
-        if (o.file) setTransfer(o.key, o.name, false, 0, "Falhou", o.path);
-        m_outgoing.removeFirst();
+    QSet<QString> served;
+    for (int i = 0; i < m_outgoing.size(); ++i) {
+        Outgoing &o = m_outgoing[i];
+        if (served.contains(o.devId)) continue;
+        served.insert(o.devId);
+        const auto fail = [&] {
+            if (o.file) setTransfer(o.key, o.devId, o.name, false, 0, "Falhou", o.path);
+            m_outgoing.removeAt(i--);
+        };
+        if (!online(o.devId)) { fail(); continue; }
+        QWebSocket *s = m_devices[o.devId].sock;
+        if (s->bytesToWrite() > 2 * 1024 * 1024) continue;   // espera a rede escoar
+        if (!o.started) {
+            send(s, {{"type", "file_start"}, {"tid", o.tid}, {"name", o.name}, {"mime", o.mime},
+                     {"purpose", o.purpose}, {"size", double(o.size)}});
+            o.started = true;
+        }
+        if (o.sent < o.size) {
+            const QByteArray chunk = o.file ? o.file->read(kChunk) : o.data.mid(o.sent, kChunk);
+            if (chunk.isEmpty()) {   // o arquivo encolheu no meio do caminho
+                send(s, {{"type", "file_end"}, {"tid", o.tid}});
+                fail();
+                continue;
+            }
+            QByteArray frame(4, 0);
+            qToBigEndian<qint32>(o.tid, frame.data());
+            s->sendBinaryMessage(frame + chunk);
+            const int before = int(o.sent * 50 / o.size);
+            o.sent += chunk.size();
+            if (o.file && int(o.sent * 50 / o.size) != before)
+                setTransfer(o.key, o.devId, o.name, false, double(o.sent) / o.size, "Enviando", o.path);
+        }
+        if (o.sent >= o.size) {
+            send(s, {{"type", "file_end"}, {"tid", o.tid}});
+            if (o.file) setTransfer(o.key, o.devId, o.name, false, 1, "Enviado", o.path);
+            m_outgoing.removeAt(i--);
+        }
+    }
+}
+
+void Backend::cancelTransfer(const QString &key) {
+    for (int i = 0; i < m_outgoing.size(); ++i) {
+        const Outgoing o = m_outgoing[i];
+        if (o.key != key) continue;
+        // o celular descarta o que recebeu porque o tamanho não confere
+        if (o.started && online(o.devId)) send(m_devices[o.devId].sock, {{"type", "file_end"}, {"tid", o.tid}});
+        m_outgoing.removeAt(i);
+        setTransfer(key, o.devId, o.name, false, 0, "Cancelado", o.path);
         return;
     }
-    QWebSocket *s = dev->sock;
-    if (s->bytesToWrite() > 2 * 1024 * 1024) return;   // espera a rede escoar
-    if (!o.started) {
-        send(s, {{"type", "file_start"}, {"tid", o.tid}, {"name", o.name}, {"mime", o.mime},
-                 {"purpose", o.purpose}, {"size", double(o.size)}});
-        o.started = true;
-    }
-    if (o.sent < o.size) {
-        const QByteArray chunk = o.file ? o.file->read(kChunk) : o.data.mid(o.sent, kChunk);
-        if (chunk.isEmpty()) { m_outgoing.removeFirst(); return; }
-        QByteArray frame(4, 0);
-        qToBigEndian<qint32>(o.tid, frame.data());
-        s->sendBinaryMessage(frame + chunk);
-        const int before = int(o.sent * 50 / o.size);
-        o.sent += chunk.size();
-        if (o.file && int(o.sent * 50 / o.size) != before)
-            setTransfer(o.key, o.name, false, double(o.sent) / o.size, "Enviando", o.path);
-    }
-    if (o.sent >= o.size) {
-        send(s, {{"type", "file_end"}, {"tid", o.tid}});
-        if (o.file) setTransfer(o.key, o.name, false, 1, "Enviado", o.path);
-        m_outgoing.removeFirst();
-    }
+    if (!key.startsWith("in")) return;
+    const auto it = m_incoming.find(key.mid(2));
+    if (it == m_incoming.end() || !it->file) return;
+    const QString devId = it.key().section('|', 0, 0);
+    const int tid = it.key().section('|', 1).toInt();
+    const QString name = QFileInfo(it->path).fileName();
+    it->file->remove();
+    m_incoming.erase(it);
+    if (online(devId)) send(m_devices[devId].sock, {{"type", "file_cancel"}, {"tid", tid}});
+    setTransfer(key, devId, name, true, 0, "Cancelado");
 }
 
 void Backend::abortTransfers(const QString &devId) {
@@ -201,9 +230,15 @@ void Backend::abortTransfers(const QString &devId) {
         if (!it.key().startsWith(devId + "|")) { ++it; continue; }
         if (it->file) {
             it->file->remove();
-            setTransfer("in" + it.key(), QFileInfo(it->path).fileName(), true, 0, "Falhou");
+            setTransfer("in" + it.key(), devId, QFileInfo(it->path).fileName(), true, 0, "Falhou");
         }
         it = m_incoming.erase(it);
+    }
+    for (int i = m_outgoing.size() - 1; i >= 0; --i) {
+        const Outgoing o = m_outgoing[i];
+        if (o.devId != devId) continue;
+        m_outgoing.removeAt(i);
+        if (o.file) setTransfer(o.key, devId, o.name, false, 0, "Falhou", o.path);
     }
 }
 
@@ -211,139 +246,186 @@ void Backend::openPath(const QString &path) {
     if (!path.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
-// ---------- fotos, SMS, chamadas ----------
+// ---------- fotos ----------
+// Junta as listas dos aparelhos selecionados, mais recentes primeiro.
+static QVariantList merged(const QHash<QString, QVariantList> &byDevice, const QString &scope) {
+    QVariantList l;
+    QStringList ids = byDevice.keys();
+    ids.sort();
+    for (const QString &id : std::as_const(ids))
+        if (scope.isEmpty() || scope == id) l += byDevice[id];
+    std::stable_sort(l.begin(), l.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap()["date"].toDouble() > b.toMap()["date"].toDouble();
+    });
+    return l;
+}
+
+QVariantList Backend::photos() const { return merged(m_photos, m_scope); }
+QVariantList Backend::threads() const { return merged(m_threads, m_scope); }
+
 void Backend::requestPhotos(bool more) {
-    if (!more) { m_photos.clear(); emit photosChanged(); }
-    sendCurrent({{"type", "photos_request"}, {"offset", int(m_photos.size())}, {"limit", 40}});
+    const QStringList to = targets();
+    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
+    for (const QString &id : to) {
+        if (!more) { m_photos.remove(id); m_photoNext.remove(id); }
+        send(m_devices[id].sock, {{"type", "photos_request"}, {"offset", m_photoNext.value(id)}, {"limit", 40}});
+    }
+    if (!more) emit photosChanged();
 }
-void Backend::previewPhoto(const QString &photoId) {
-    m_preview = {{"id", photoId}, {"data", ""}, {"name", ""}, {"size", 0}};
+
+void Backend::previewPhoto(const QString &devId, const QString &photoId) {
+    m_preview = {{"uid", devId + "|" + photoId}, {"data", ""}, {"name", ""}, {"size", 0}};
     emit previewChanged();
-    sendCurrent({{"type", "photo_preview"}, {"id", photoId}});
+    sendTo(devId, {{"type", "photo_preview"}, {"id", photoId}});
 }
-void Backend::fetchPhoto(const QString &photoId) {
-    sendCurrent({{"type", "photo_get"}, {"id", photoId}});
-    emit info("Baixando foto…");
+
+void Backend::fetchPhoto(const QString &devId, const QString &photoId) {
+    if (sendTo(devId, {{"type", "photo_get"}, {"id", photoId}})) emit info("Baixando foto…");
 }
-void Backend::requestThreads() { sendCurrent({{"type", "sms_threads_request"}}); }
-void Backend::openThread(const QString &thread) {
+
+// ---------- SMS e chamadas ----------
+void Backend::requestThreads() {
+    for (const QString &id : targets()) send(m_devices[id].sock, {{"type", "sms_threads_request"}});
+}
+
+void Backend::openThread(const QString &devId, const QString &thread) {
+    m_openDev = devId;
     m_openThread = thread;
     m_messages.clear(); emit messagesChanged();
-    sendCurrent({{"type", "sms_messages_request"}, {"thread", thread}});
+    sendTo(devId, {{"type", "sms_messages_request"}, {"thread", thread}});
 }
-void Backend::sendSms(const QString &address, const QString &body) {
-    if (address.trimmed().isEmpty() || body.trimmed().isEmpty()) return;
-    sendCurrent({{"type", "sms_send"}, {"address", address.trimmed()}, {"body", body}});
+
+void Backend::closeThread() {
+    m_openDev.clear();
+    m_openThread.clear();
+    m_messages.clear();
+    emit messagesChanged();
 }
-void Backend::dial(const QString &number) {
-    if (!number.trimmed().isEmpty()) sendCurrent({{"type", "dial"}, {"number", number.trimmed()}});
+
+bool Backend::sendSms(const QString &devId, const QString &address, const QString &body) {
+    if (address.trimmed().isEmpty() || body.trimmed().isEmpty()) return false;
+    return sendTo(devId, {{"type", "sms_send"}, {"address", address.trimmed()}, {"body", body}});
 }
-void Backend::callAction(const QString &action) {
-    const QString id = m_call.value("device").toString();
-    if (m_devices.contains(id)) send(m_devices[id].sock, {{"type", "call_action"}, {"action", action}});
+
+void Backend::dial(const QString &devId, const QString &number) {
+    if (!number.trimmed().isEmpty()) sendTo(devId, {{"type", "dial"}, {"number", number.trimmed()}});
+}
+
+void Backend::callAction(const QString &devId, const QString &action) {
+    sendTo(devId, {{"type", "call_action"}, {"action", action}});
+}
+
+QVariantList Backend::calls() const {
+    QVariantList l;
+    for (auto it = m_calls.constBegin(); it != m_calls.constEnd(); ++it)
+        l << QVariantMap{{"device", it.key()}, {"deviceName", deviceName(it.key())}, {"state", it->state}, {"who", it->who}};
+    return l;
+}
+
+void Backend::clearCall(const QString &devId) {
+    const auto it = m_calls.find(devId);
+    if (it == m_calls.end()) return;
+    if (it->notif) {
+        QDBusInterface ni("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                          "org.freedesktop.Notifications", QDBusConnection::sessionBus());
+        ni.call(QDBus::NoBlock, "CloseNotification", it->notif);
+    }
+    m_calls.erase(it);
+    emit callsChanged();
+}
+
+void Backend::handleCall(Device &d, const QJsonObject &o) {
+    const QString state = o["state"].toString();
+    if (state == "idle") { clearCall(d.id); return; }
+    const QString who = o["name"].toString().isEmpty() ? o["number"].toString() : o["name"].toString();
+    Call &c = m_calls[d.id];
+    c.state = state;
+    c.who = who.isEmpty() ? QString("Número desconhecido") : who;
+    QStringList actions;
+    if (state == "ringing") actions = {"answer", "Atender", "reject", "Recusar"};
+    else actions = {"reject", "Desligar"};
+    QDBusInterface ni("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                      "org.freedesktop.Notifications", QDBusConnection::sessionBus());
+    QDBusReply<uint> r = ni.call("Notify", "LinuxLink · " + d.name, c.notif, "call-start",
+        state == "ringing" ? "Chamada recebida" : "Em chamada", m_bodyMarkup ? c.who.toHtmlEscaped() : c.who, actions,
+        QVariantMap{{"desktop-entry", "linuxlink"}, {"urgency", QVariant::fromValue<uchar>(2)}}, 0);
+    if (r.isValid()) c.notif = r.value();
+    emit callsChanged();
 }
 
 bool Backend::handleFeature(Device &d, const QJsonObject &o) {
     const QString t = o["type"].toString();
     if (t == "cast_start") beginCast(d.id, o);
-    else if (t == "cast_stop") { if (d.id == m_castDev) endCast(); }
+    else if (t == "cast_stop") endCast(d.id);
     else if (t == "mon_start") startMonitor(d.id, o["width"].toInt(), o["height"].toInt());
     else if (t == "mon_stop") { if (d.id == m_monitorDev) stopMonitor(); }
     else if (t == "mon_input") { if (d.id == m_monitorDev) m_input.handle(o); }
     else if (t == "file_start") startIncoming(d.id, o);
     else if (t == "file_end") finishIncoming(d.id, o["tid"].toInt());
     else if (t == "photos") {
-        if (d.id != m_current || o["offset"].toInt() > m_photos.size()) return true;
-        if (o["offset"].toInt() == m_photos.size()) {
-            for (const auto &v : o["items"].toArray()) m_photos << v.toObject().toVariantMap();
-            emit photosChanged();
+        const int offset = o["offset"].toInt();
+        if (offset != m_photoNext.value(d.id)) return true;   // resposta de um pedido antigo
+        QVariantList &list = m_photos[d.id];
+        QSet<QString> have;
+        for (const auto &v : std::as_const(list)) have.insert(v.toMap()["id"].toString());
+        const QJsonArray items = o["items"].toArray();
+        for (const auto &v : items) {
+            QVariantMap m = v.toObject().toVariantMap();
+            const QString id = m["id"].toString();
+            if (have.contains(id)) continue;
+            m["uid"] = d.id + "|" + id;
+            m["devId"] = d.id;
+            m["device"] = d.name;
+            m["date"] = m["date"].toDouble();
+            list << m;
         }
+        m_photoNext[d.id] = o["next"].toInt(offset + int(items.size()));
+        emit photosChanged();
     } else if (t == "photo_preview") {
-        if (d.id != m_current || o["id"].toString() != m_preview.value("id").toString()) return true;
-        m_preview = o.toVariantMap();
+        if (m_preview.value("uid").toString() != d.id + "|" + o["id"].toString()) return true;
+        QVariantMap m = o.toVariantMap();
+        m["uid"] = m_preview.value("uid");
+        m_preview = m;
         emit previewChanged();
     } else if (t == "sms_threads") {
-        if (d.id != m_current) return true;
-        m_threads = o["items"].toArray().toVariantList();
+        QVariantList list;
+        for (const auto &v : o["items"].toArray()) {
+            QVariantMap m = v.toObject().toVariantMap();
+            m["uid"] = d.id + "|" + m["thread"].toString();
+            m["devId"] = d.id;
+            m["device"] = d.name;
+            m["date"] = m["date"].toDouble();
+            list << m;
+        }
+        m_threads[d.id] = list;
         emit threadsChanged();
     } else if (t == "sms_messages") {
-        if (d.id != m_current || o["thread"].toString() != m_openThread) return true;
+        if (d.id != m_openDev || o["thread"].toString() != m_openThread) return true;
         m_messages = o["items"].toArray().toVariantList();
         emit messagesChanged();
     } else if (t == "sms_changed") {
-        if (d.id != m_current || m_threads.isEmpty()) return true;
+        if (!m_threads.contains(d.id)) return true;
         send(d.sock, {{"type", "sms_threads_request"}});
-        if (!m_openThread.isEmpty()) send(d.sock, {{"type", "sms_messages_request"}, {"thread", m_openThread}});
+        if (d.id == m_openDev && !m_openThread.isEmpty())
+            send(d.sock, {{"type", "sms_messages_request"}, {"thread", m_openThread}});
     } else if (t == "unavailable") {
-        emit info(o["message"].toString("Falta permissão no celular"));
+        emit info(d.name + ": " + o["message"].toString("Falta permissão no celular"));
     } else if (t == "call") {
-        const QString state = o["state"].toString();
-        QDBusInterface ni("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                          "org.freedesktop.Notifications", QDBusConnection::sessionBus());
-        if (state == "idle") {
-            m_call.clear();
-            if (m_callNotif) ni.call(QDBus::NoBlock, "CloseNotification", m_callNotif);
-            m_callNotif = 0;
-        } else {
-            const QString who = o["name"].toString().isEmpty() ? o["number"].toString() : o["name"].toString();
-            m_call = {{"state", state}, {"who", who.isEmpty() ? QString("Número desconhecido") : who},
-                      {"device", d.id}, {"deviceName", d.name}};
-            QStringList actions;
-            if (state == "ringing") actions = {"answer", "Atender", "reject", "Recusar"};
-            else actions = {"reject", "Desligar"};
-            QDBusReply<uint> r = ni.call("Notify", "LinuxLink", m_callNotif, "call-start",
-                state == "ringing" ? "Chamada recebida" : "Em chamada", m_call["who"].toString(), actions,
-                QVariantMap{{"desktop-entry", "linuxlink"}, {"urgency", QVariant::fromValue<uchar>(2)}}, 0);
-            if (r.isValid()) m_callNotif = r.value();
-        }
-        emit callChanged();
+        handleCall(d, o);
     } else {
         return false;
     }
     return true;
 }
 
-// ---------- espelhamento (scrcpy) ----------
-void Backend::mirror(bool separateDisplay) {
-    const auto it = m_devices.constFind(m_current);
-    if (it == m_devices.constEnd() || !it->online) { emit info("O celular está offline"); return; }
-    QString ip = it->sock->peerAddress().toString();
-    ip.remove("::ffff:");
-    QStringList extra{"--window-title", "LinuxLink · " + it->name};
-    if (separateDisplay) extra << "--new-display" << "--stay-awake";
-
-    emit info("Abrindo a tela do celular…");
-    const QString serial = usbSerial(it->model);
-    if (!serial.isEmpty()) { runScrcpy(QStringList{"-s", serial} + extra); return; }
-
-    auto *adb = new QProcess(this);
-    connect(adb, &QProcess::finished, this, [this, adb, ip, extra] {
-        const QString out = QString::fromUtf8(adb->readAllStandardOutput());
-        adb->deleteLater();
-        if (out.contains("connected to")) runScrcpy(QStringList{"-s", ip + ":5555"} + extra);
-        else emit info("Ligue o cabo USB com a Depuração USB ativada");
-    });
-    adb->start("adb", {"connect", ip + ":5555"});
-}
-
-void Backend::runScrcpy(const QStringList &args) {
-    auto *p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [this, p](int code) {
-        if (code != 0) {
-            qWarning() << "scrcpy:" << p->readAllStandardError();
-            emit info("O scrcpy encerrou com erro (veja o registro)");
-        }
-        p->deleteLater();
-    });
-    p->start("scrcpy", args);
-}
-
 // ---------- monitor virtual ----------
-void Backend::openMonitor() { sendCurrent({{"type", "mon_open"}}); }
+void Backend::openMonitor(const QString &devId) { sendTo(devId, {{"type", "mon_open"}}); }
 void Backend::closeMonitor() { stopMonitor("Encerrado no PC"); }
 
 void Backend::startMonitor(const QString &devId, int width, int height) {
-    stopMonitor("Outro aparelho assumiu a segunda tela");
+    // o mesmo aparelho pedindo de novo (tela recriada) não é motivo de aviso
+    if (m_monitorDev == devId) { m_monitorDev.clear(); if (m_monitor) m_monitor->stop(); m_input.destroy(); }
+    else stopMonitor("Outro aparelho assumiu a segunda tela");
     if (!m_monitor) {
         const QString cfg = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         m_monitor = new VirtualMonitor(cfg + "/screencast.token", this);
@@ -384,21 +466,24 @@ void Backend::stopMonitor(const QString &reason) {
     m_monitorDev.clear();
     if (m_monitor) m_monitor->stop();
     m_input.destroy();
-    if (m_devices.contains(dev) && m_devices[dev].online)
-        send(m_devices[dev].sock, {{"type", "mon_stopped"}, {"reason", reason}});
+    if (online(dev)) send(m_devices[dev].sock, {{"type", "mon_stopped"}, {"reason", reason}});
     if (!reason.isEmpty()) emit info(reason);
     emit monitorChanged();
 }
 
-// ---------- conexão pelo cabo USB (adb reverse) ----------
+// ---------- cabo USB (opcional: só age se o aparelho já estiver com depuração ligada) ----------
 bool Backend::viaUsb(const Device &d) const {
     return d.online && d.sock && d.sock->peerAddress().isLoopback();
 }
 
-QString Backend::usbSerial(const QString &model) const {
-    for (auto it = m_usb.constBegin(); it != m_usb.constEnd(); ++it)
-        if (it.value() == model) return it.key();
-    return {};
+// Trocar de conexão derruba o que está em andamento: melhor esperar.
+bool Backend::busy(const QString &devId) const {
+    if (devId == m_monitorDev || m_casts.contains(devId) || m_calls.contains(devId)) return true;
+    for (const auto &o : m_outgoing)
+        if (o.devId == devId) return true;
+    for (auto it = m_incoming.constBegin(); it != m_incoming.constEnd(); ++it)
+        if (it.key().startsWith(devId + "|")) return true;
+    return false;
 }
 
 void Backend::pollUsb() {
@@ -419,10 +504,10 @@ void Backend::pollUsb() {
             if (!present.contains(s)) { m_usb.remove(s); m_usbAsked.removeAll(s); }
         for (const QString &s : present) {
             if (!m_usb.contains(s)) { setupUsb(s); continue; }
-            // túnel pronto: pede para o celular trocar o Wi-Fi pelo cabo (sem interromper a segunda tela)
+            // túnel pronto: pede para o celular trocar o Wi-Fi pelo cabo
             if (m_usbAsked.contains(s)) continue;
             for (const auto &d : std::as_const(m_devices))
-                if (d.online && d.model == m_usb[s] && !viaUsb(d) && d.id != m_monitorDev) {
+                if (d.online && d.model == m_usb[s] && !viaUsb(d) && !busy(d.id)) {
                     m_usbAsked << s;
                     send(d.sock, {{"type", "use_usb"}});
                 }
@@ -453,49 +538,70 @@ void Backend::setupUsb(const QString &serial) {
 }
 
 // ---------- espelhamento sem fio ----------
-void Backend::setCastSink(QVideoSink *sink) {
-    if (!m_mirror) m_mirror = new MirrorReceiver(this);
-    m_mirror->setSink(sink);
+QVariantMap Backend::casts() const {
+    QVariantMap m;
+    for (auto it = m_casts.constBegin(); it != m_casts.constEnd(); ++it) m.insert(it.key(), it->info);
+    return m;
+}
+
+void Backend::setCastSink(const QString &devId, QVideoSink *sink) {
+    const auto it = m_casts.constFind(devId);
+    if (it != m_casts.constEnd()) it->receiver->setSink(sink);
 }
 
 void Backend::startCast() {
-    sendCurrent({{"type", "cast_request"}});
-    emit info("Confirme a transmissão na tela do celular");
+    const QStringList to = targets();
+    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
+    for (const QString &id : to)
+        if (!m_casts.contains(id)) send(m_devices[id].sock, {{"type", "cast_request"}});
+    emit info("Confirme a transmissão na tela do aparelho");
 }
 
 void Backend::beginCast(const QString &devId, const QJsonObject &o) {
-    if (!m_mirror) return;
-    if (m_castDev != devId) {
-        if (!m_castDev.isEmpty()) stopCast();
-        m_castDev = devId;
-        m_mirror->start();
+    const bool isNew = !m_casts.contains(devId);
+    Cast &c = m_casts[devId];
+    if (isNew) {
+        c.receiver = new MirrorReceiver(this);
+        c.receiver->start();
     }
     // repetido quando o celular gira ou o controle fica pronto
-    m_cast = {{"active", true}, {"name", m_devices[devId].name}, {"width", o["width"].toInt()},
+    c.info = {{"name", deviceName(devId)}, {"width", o["width"].toInt()},
               {"height", o["height"].toInt()}, {"control", o["control"].toBool()}};
-    emit castChanged();
+    emit castsChanged();
+    if (isNew) { m_castOrder << devId; emit castIdsChanged(); }
 }
 
-void Backend::endCast() {
-    if (m_castDev.isEmpty()) return;
-    m_castDev.clear();
-    m_cast.clear();
-    if (m_mirror) m_mirror->stop();
-    emit castChanged();
+void Backend::endCast(const QString &devId) {
+    const auto it = m_casts.find(devId);
+    if (it == m_casts.end()) return;
+    it->receiver->stop();
+    it->receiver->deleteLater();
+    m_casts.erase(it);
+    m_castOrder.removeAll(devId);
+    emit castIdsChanged();
+    emit castsChanged();
 }
 
-void Backend::stopCast() {
-    if (m_castDev.isEmpty()) return;
-    if (m_devices.contains(m_castDev)) send(m_devices[m_castDev].sock, {{"type", "cast_end"}});
-    endCast();
+void Backend::stopCast(const QString &devId) {
+    if (!m_casts.contains(devId)) return;
+    if (online(devId)) send(m_devices[devId].sock, {{"type", "cast_end"}});
+    endCast(devId);
 }
 
-void Backend::sendCast(const QJsonObject &o) {
-    if (m_devices.contains(m_castDev)) send(m_devices[m_castDev].sock, o);
+void Backend::stopAllCasts() {
+    const QStringList ids = m_castOrder;
+    for (const QString &id : ids)
+        if (inScope(id)) stopCast(id);
 }
 
-void Backend::castGesture(const QVariantList &points, int ms) {
-    sendCast({{"type", "cast_input"}, {"k", "gesture"}, {"p", QJsonArray::fromVariantList(points)}, {"ms", ms}});
+void Backend::castGesture(const QString &devId, const QVariantList &points, int ms) {
+    if (m_casts.contains(devId) && online(devId))
+        send(m_devices[devId].sock, {{"type", "cast_input"}, {"k", "gesture"}, {"p", QJsonArray::fromVariantList(points)}, {"ms", ms}});
 }
-void Backend::castAction(const QString &action) { sendCast({{"type", "cast_input"}, {"k", action}}); }
-void Backend::castText(const QString &text) { sendCast({{"type", "cast_input"}, {"k", "text"}, {"text", text}}); }
+void Backend::castAction(const QString &devId, const QString &action) {
+    if (m_casts.contains(devId) && online(devId)) send(m_devices[devId].sock, {{"type", "cast_input"}, {"k", action}});
+}
+void Backend::castText(const QString &devId, const QString &text) {
+    if (m_casts.contains(devId) && online(devId))
+        send(m_devices[devId].sock, {{"type", "cast_input"}, {"k", "text"}, {"text", text}});
+}

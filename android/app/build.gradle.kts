@@ -10,8 +10,8 @@ android {
         applicationId = "com.linuxlink.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.9"
+        versionCode = 10
+        versionName = "1.0"
     }
     buildFeatures { compose = true }
     // APK sem modo depuração, assinado com a mesma chave (atualiza por cima do anterior)

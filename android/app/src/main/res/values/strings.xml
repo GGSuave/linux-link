@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="control_desc">Permite que o seu PC pareado toque na tela e digite enquanto você espelha o celular. O LinuxLink liga este serviço só durante o espelhamento.</string>
+    <string name="control_desc">Permite que o seu PC pareado toque na tela e digite durante o espelhamento. Se você ativar a cópia automática no app, também percebe o toque em “Copiar” para enviar o texto ao PC.</string>
 </resources>

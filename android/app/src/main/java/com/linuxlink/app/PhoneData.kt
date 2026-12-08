@@ -88,7 +88,11 @@ object PhoneData {
                 io.execute { try { f(o) } catch (e: Exception) { LinkClient.send("unavailable", "message" to "Erro no celular: ${e.message}") } }
             }
         }
-        on("sms_threads_request") { if (has(a, Manifest.permission.READ_SMS)) threads(a) else missing("SMS e contatos") }
+        on("sms_threads_request") {
+            // tablet sem chip: responde vazio em vez de cobrar permissão
+            if (!a.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) LinkClient.send("sms_threads", "items" to JSONArray())
+            else if (has(a, Manifest.permission.READ_SMS)) threads(a) else missing("SMS e contatos")
+        }
         on("sms_messages_request") { o -> if (has(a, Manifest.permission.READ_SMS)) messages(a, o.optString("thread")) else missing("SMS e contatos") }
         on("sms_send") { o -> if (has(a, Manifest.permission.SEND_SMS)) sendSms(a, o.optString("address"), o.optString("body")) else missing("SMS e contatos") }
         on("photos_request") { o -> if (has(a, photoPermission())) photos(a, o.optInt("offset"), o.optInt("limit", 40)) else missing("Fotos") }
@@ -120,14 +124,14 @@ object PhoneData {
     private fun threads(c: Context) {
         val out = JSONArray()
         val seen = HashSet<String>()
-        c.contentResolver.query(Telephony.Sms.CONTENT_URI, arrayOf("thread_id", "address", "body"), null, null, "date DESC")?.use {
+        c.contentResolver.query(Telephony.Sms.CONTENT_URI, arrayOf("thread_id", "address", "body", "date"), null, null, "date DESC")?.use {
             var rows = 0
             while (it.moveToNext() && out.length() < 50 && rows++ < 3000) {
                 val id = it.getString(0) ?: continue
                 if (!seen.add(id)) continue
                 val addr = it.getString(1) ?: ""
                 out.put(JSONObject().put("thread", id).put("address", addr).put("name", contact(c, addr))
-                    .put("body", (it.getString(2) ?: "").take(120)))
+                    .put("body", (it.getString(2) ?: "").take(120)).put("date", it.getLong(3)))
             }
         }
         LinkClient.send("sms_threads", "items" to out)
@@ -153,23 +157,26 @@ object PhoneData {
     }
 
     private fun photos(c: Context, offset: Int, limit: Int) {
-        c.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media._ID),
+        c.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED),
             null, null, "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use {
             if (!it.moveToPosition(offset)) return
             var batch = JSONArray()
-            var sentAt = offset
-            var count = 0
+            var start = offset   // posição na galeria, contando também as fotos sem miniatura
+            var pos = offset
+            fun flush() {
+                LinkClient.send("photos", "offset" to start, "next" to pos, "items" to batch)
+                start = pos; batch = JSONArray()
+            }
             do {
                 val id = it.getLong(0)
-                val thumb = thumbnail(c, id) ?: continue
-                batch.put(JSONObject().put("id", id.toString()).put("thumb", thumb))
-                count++
-                if (batch.length() == 10) {
-                    LinkClient.send("photos", "offset" to sentAt, "items" to batch)
-                    sentAt += batch.length(); batch = JSONArray()
+                pos++
+                thumbnail(c, id)?.let { thumb ->
+                    batch.put(JSONObject().put("id", id.toString()).put("thumb", thumb).put("date", it.getLong(1) * 1000))
                 }
-            } while (count < limit && it.moveToNext())
-            if (batch.length() > 0) LinkClient.send("photos", "offset" to sentAt, "items" to batch)
+                if (batch.length() == 10) flush()
+            } while (pos - offset < limit && it.moveToNext())
+            if (pos > start) flush()
         }
     }
 

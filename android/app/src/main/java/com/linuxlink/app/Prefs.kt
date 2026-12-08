@@ -29,6 +29,16 @@ class Prefs(ctx: Context) {
     var enabled: Boolean
         get() = sp.getBoolean("enabled", true)
         set(v) = sp.edit().putBoolean("enabled", v).apply()
+    /** Resumo do último conteúdo copiado, para não reenviar algo velho ao abrir o app. */
+    var clipHash: String
+        get() = sp.getString("clipHash", "")!!
+        set(v) = sp.edit().putString("clipHash", v).apply()
+    /** Cópia automática detectada pelo serviço de Acessibilidade. */
+    var clipByAccess: Boolean
+        get() = sp.getBoolean("clipByAccess", false)
+        set(v) = sp.edit().putBoolean("clipByAccess", v).apply()
+    fun offAfterUse(default: Boolean) = sp.getBoolean("offAfterUse", default)
+    fun setOffAfterUse(v: Boolean) = sp.edit().putBoolean("offAfterUse", v).apply()
     val paired get() = secret.isNotEmpty() || pendingToken.isNotEmpty()
     fun clear() = sp.edit().remove("hosts").remove("fp").remove("secret").remove("token").remove("pcName").apply()
 }

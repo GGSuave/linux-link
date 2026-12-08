@@ -3,19 +3,22 @@
 # Uso: ./install.sh [--no-autostart]   |   desfazer: ./install.sh --uninstall
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-BIN="$DIR/build/linuxlink"
+BUILT="$DIR/build/linuxlink"
+BIN="$HOME/.local/bin/linuxlink"
 ICON="$HOME/.local/share/icons/hicolor/scalable/apps/linuxlink.svg"
 APP="$HOME/.local/share/applications/linuxlink.desktop"
 AUTO="$HOME/.config/autostart/linuxlink.desktop"
 
 if [ "$1" = "--uninstall" ]; then
-  rm -f "$ICON" "$APP" "$AUTO"
+  rm -f "$ICON" "$APP" "$AUTO" "$BIN"
   gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
   update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
   echo "Removido."; exit 0
 fi
 
-mkdir -p "$(dirname "$ICON")" "$(dirname "$APP")"
+[ -x "$BUILT" ] || { echo "Compile antes: cmake -S $DIR -B $DIR/build && cmake --build $DIR/build"; exit 1; }
+mkdir -p "$(dirname "$ICON")" "$(dirname "$APP")" "$(dirname "$BIN")"
+install -m755 "$BUILT" "$BIN"
 cp "$DIR/packaging/linuxlink.svg" "$ICON"
 cat > "$APP" <<DESK
 [Desktop Entry]
@@ -35,4 +38,4 @@ if [ "$1" != "--no-autostart" ]; then
 fi
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
-echo "Instalado: $APP ${AUTO:+e autostart}"
+echo "Instalado: $BIN"

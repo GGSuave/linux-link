@@ -1,7 +1,16 @@
 package com.linuxlink.app
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.*
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.BatteryManager
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import android.service.quicksettings.TileService
 
 /**
@@ -16,7 +25,8 @@ object Sync {
         LinkClient.init(c)
         val a = app ?: c.applicationContext.also { app = it; setup(it) }
         PhoneData.register(a)
-        if (CastService.running == null) ControlAccess.set(a, false)   // sobra de um encerramento brusco
+        // sobra de um encerramento brusco
+        if (CastService.running == null && ControlAccess.offAfterUse(a)) ControlAccess.set(a, false)
         val p = Prefs(a)
         if (p.paired && p.enabled) { discovery?.start(); LinkClient.start() }
     }
@@ -42,6 +52,14 @@ object Sync {
         }
         LinkClient.rawHandlers["file_start"] = { o -> Transfers.start(a, o) }
         LinkClient.rawHandlers["file_end"] = { o -> Transfers.end(a, o) }
+        LinkClient.rawHandlers["file_cancel"] = { o -> Transfers.cancel(o.optInt("tid")) }
+        a.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { LinkClient.networkChanged(true) }
+                override fun onLost(network: Network) { LinkClient.networkChanged(false) }
+            })
         LinkClient.onBytes = { b -> Transfers.chunk(b) }
         LinkClient.onDrop = {
             Transfers.abortAll()
@@ -55,15 +73,33 @@ object Sync {
         for (type in listOf("mon_ready", "mon_stopped"))
             LinkClient.handlers[type] = { o -> MonitorStream.listener?.invoke(o) }
         LinkClient.handlers["cast_request"] = {
-            a.startActivity(Intent(a, CastRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            openFromPc(a, CastRequestActivity::class.java, "Toque para mostrar a tela no PC")
         }
         LinkClient.handlers["cast_end"] = { CastService.stop(a) }
         LinkClient.handlers["cast_input"] = { o -> ControlService.instance?.handle(o) }
         LinkClient.handlers["mon_open"] = {
-            // abrir em segundo plano depende da permissão de sobreposição
-            a.startActivity(Intent(a, MonitorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            openFromPc(a, MonitorActivity::class.java, "Toque para usar como segunda tela")
         }
         PhoneData.handlers(a)
+    }
+
+    /**
+     * O Android só deixa abrir uma tela em segundo plano com a permissão de sobreposição.
+     * Sem ela, o pedido do PC vira uma notificação para tocar.
+     */
+    private fun openFromPc(a: Context, screen: Class<*>, title: String) {
+        val intent = Intent(a, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Settings.canDrawOverlays(a) || MainActivity.visible) { a.startActivity(intent); return }
+        val nm = a.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) {
+            LinkClient.send("unavailable", "message" to "Abra o LinuxLink no aparelho e ative “Abrir pelo PC”")
+            return
+        }
+        nm.createNotificationChannel(NotificationChannel("pc", "Pedidos do PC", NotificationManager.IMPORTANCE_HIGH))
+        val tap = PendingIntent.getActivity(a, screen.name.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(3, NotificationCompat.Builder(a, "pc").setSmallIcon(R.drawable.ic_stat).setContentTitle(title)
+            .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
+        LinkClient.send("unavailable", "message" to "Toque na notificação no aparelho")
     }
 
     private fun sendBattery(i: Intent) {
