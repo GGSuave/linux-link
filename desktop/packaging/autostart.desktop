@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LinuxLink
+Comment=Conecte seu celular Android ao Linux
+Exec=linuxlink --minimized
+Icon=linuxlink
+Terminal=false
+Categories=Utility;
+StartupWMClass=linuxlink

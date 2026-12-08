@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=enviar;
+X-KDE-Priority=TopLevel
+
+[Desktop Action enviar]
+Name=Enviar para o celular
+Icon=linuxlink
+Exec=linuxlink --send %F

@@ -1,0 +1,105 @@
+name: Pacotes do PC
+
+on:
+  push:
+    branches: [pacotes]
+    tags: ['v*']
+  pull_request:
+    paths: ['desktop/**', 'tests/**', '.github/workflows/pacotes.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pacote:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: debian13,   image: 'debian:13',        family: deb }
+          - { distro: ubuntu2604, image: 'ubuntu:26.04',     family: deb }
+          - { distro: fedora,     image: 'fedora:latest',    family: rpm }
+          - { distro: arch,       image: 'archlinux:latest', family: arch }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar (deb)
+        if: matrix.family == 'deb'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake ninja-build pkg-config file \
+            qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev libkf6guiaddons-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          cd build && cpack -G DEB
+          mkdir ../saida && for f in *.deb; do cp "$f" "../saida/${f%.deb}_${{ matrix.distro }}.deb"; done
+      - name: Compilar (rpm)
+        if: matrix.family == 'rpm'
+        run: |
+          dnf install -y gcc-c++ cmake ninja-build pkgconf rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel \
+            qt6-qtwebsockets-devel qt6-qtmultimedia-devel kf6-kguiaddons-devel gstreamer1-devel gstreamer1-plugins-base-devel
+          cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          cd build && cpack -G RPM
+          mkdir ../saida && cp *.rpm ../saida/
+      - name: Compilar (Arch)
+        if: matrix.family == 'arch'
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-declarative qt6-websockets \
+            qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+          useradd -m construtor && chown -R construtor .
+          cd desktop/packaging/arch && su construtor -c 'makepkg -d --noconfirm'
+          mkdir ../../../saida && cp *.pkg.tar.zst ../../../saida/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.distro }}
+          path: saida/
+
+  # instala o pacote num sistema limpo: dependência ou módulo QML faltando aparece aqui
+  instalar:
+    needs: pacote
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: debian13,   image: 'debian:13',        family: deb }
+          - { distro: ubuntu2604, image: 'ubuntu:26.04',     family: deb }
+          - { distro: fedora,     image: 'fedora:latest',    family: rpm }
+          - { distro: arch,       image: 'archlinux:latest', family: arch }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: '${{ matrix.distro }}', path: saida }
+      - name: Instalar o pacote
+        run: |
+          case "${{ matrix.family }}" in
+            deb) apt-get update
+                 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./saida/*.deb python3-websockets dbus ;;
+            rpm) dnf install -y --setopt=install_weak_deps=False ./saida/*.rpm python3-websockets dbus-daemon ;;
+            arch) pacman -Syu --noconfirm
+                  pacman -U --noconfirm saida/*.pkg.tar.zst
+                  pacman -S --noconfirm --needed python-websockets dbus ;;
+          esac
+      - name: Testar o servidor instalado
+        run: |
+          dbus-run-session --config-file=tests/bus.conf -- python3 -I tests/server_test.py "$(mktemp -d)" /usr/bin/linuxlink | tee teste.log
+          grep -q 'app continua vivo' teste.log && ! grep -q FALHOU teste.log
+
+  # numa tag v*, cria a release como rascunho com os pacotes; publicar é manual
+  rascunho:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: instalar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: saida, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" saida/* --draft --title "LinuxLink ${GITHUB_REF_NAME#v}" --notes "" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

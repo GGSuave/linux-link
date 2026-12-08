@@ -8,3 +8,6 @@ android/local.properties
 *.p12
 *.jks
 *signing.properties
+desktop/packaging/arch/src/
+desktop/packaging/arch/pkg/
+*.pkg.tar.zst

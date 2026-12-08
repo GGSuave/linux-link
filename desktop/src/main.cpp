@@ -1,4 +1,8 @@
 #include <QApplication>
+#include <QFileInfo>
+#include <QTimer>
+#include <algorithm>
+#include <functional>
 #include <QIcon>
 #include <QMenu>
 #include <QQmlApplicationEngine>
@@ -20,17 +24,27 @@ int main(int argc, char *argv[]) {
     QQuickStyle::setStyle("Basic");
     app.setWindowIcon(QIcon::fromTheme("linuxlink", QIcon::fromTheme("phone")));
 
-    // Instância única: se já existe uma, pede para ela mostrar a janela e sai.
+    // "--send arquivos…" vem do menu de contexto do gerenciador de arquivos.
+    QStringList toSend;
+    if (const int i = app.arguments().indexOf("--send"); i >= 0)
+        for (const QString &a : app.arguments().mid(i + 1)) toSend << QFileInfo(a).absoluteFilePath();
+
+    // Instância única: se já existe uma, passa o pedido para ela e sai.
     const QString sockName = "linuxlink-ui";
     {
         QLocalSocket probe;
         probe.connectToServer(sockName);
-        if (probe.waitForConnected(300)) { probe.write("show"); probe.flush(); probe.waitForBytesWritten(300); return 0; }
+        if (probe.waitForConnected(300)) {
+            probe.write(toSend.isEmpty() ? QByteArray("show") : "send\n" + toSend.join(QChar(0)).toUtf8());
+            probe.waitForBytesWritten(1000);
+            probe.disconnectFromServer();
+            return 0;
+        }
     }
     QLocalServer::removeServer(sockName);
     QLocalServer single;
     single.listen(sockName);
-    const bool minimized = app.arguments().contains("--minimized");
+    const bool minimized = app.arguments().contains("--minimized") || !toSend.isEmpty();
 
     Backend backend;
     if (!backend.start()) return 1;
@@ -59,9 +73,36 @@ int main(int argc, char *argv[]) {
     });
     tray.show();
     QObject::connect(&backend, &Backend::showWindowRequested, win, [win] { win->show(); win->raise(); win->requestActivate(); });
-    QObject::connect(&single, &QLocalServer::newConnection, win, [&single, win] {
-        while (auto *c = single.nextPendingConnection()) c->deleteLater();
-        win->show(); win->raise(); win->requestActivate();
+
+    // Se o app acabou de abrir, o aparelho ainda está reconectando: espera um pouco.
+    std::function<void(QStringList, int)> sendFromMenu = [&](const QStringList &paths, int tries) {
+        const auto devices = backend.devices();
+        const bool ready = std::any_of(devices.begin(), devices.end(), [&](const QVariant &v) {
+            const QVariantMap d = v.toMap();
+            return d["online"].toBool() && (backend.scope().isEmpty() || d["id"].toString() == backend.scope());
+        });
+        if (!ready) {
+            if (tries > 0) QTimer::singleShot(1000, &app, [&sendFromMenu, paths, tries] { sendFromMenu(paths, tries - 1); });
+            else tray.showMessage("LinuxLink", "Nenhum aparelho conectado: nada foi enviado");
+            return;
+        }
+        QList<QUrl> urls;
+        for (const QString &p : paths) urls << QUrl::fromLocalFile(p);
+        backend.sendFiles(urls);
+        tray.showMessage("LinuxLink", paths.size() == 1 ? "Enviando " + QFileInfo(paths.first()).fileName()
+                                                        : QString("Enviando %1 arquivos").arg(paths.size()));
+    };
+    if (!toSend.isEmpty()) sendFromMenu(toSend, 20);
+
+    QObject::connect(&single, &QLocalServer::newConnection, win, [&single, &sendFromMenu, win] {
+        while (auto *c = single.nextPendingConnection()) {
+            QObject::connect(c, &QLocalSocket::disconnected, win, [c, &sendFromMenu, win] {
+                const QByteArray msg = c->readAll();
+                c->deleteLater();
+                if (msg.startsWith("send\n")) sendFromMenu(QString::fromUtf8(msg.mid(5)).split(QChar(0)), 5);
+                else if (msg == "show") { win->show(); win->raise(); win->requestActivate(); }
+            });
+        }
     });
     if (!minimized) win->show();
     return app.exec();

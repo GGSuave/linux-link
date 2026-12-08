@@ -96,7 +96,10 @@ class ControlService : AccessibilityService() {
         }
         view.isFocusable = true
         val params = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+            // ALT_FOCUSABLE_IM: a janela ganha o foco sem mexer no teclado, que senão pisca
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
+            PixelFormat.TRANSLUCENT)
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
         try { wm.addView(view, params) } catch (e: Exception) { return }
         view.postDelayed({ remove() }, 1000)
     }

@@ -13,7 +13,7 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 - Phone notifications on the PC: reply, dismiss, mute per app
 - SMS: read and send; calls: answer, reject, dial
 - Photos: browse and download
-- File transfer in both directions
+- File transfer in both directions, including from the file manager's context menu
 - Automatic clipboard sync for text and images
 - Screen mirroring with mouse and keyboard control
 - Use the phone or tablet as a second monitor, with touch and pen
@@ -29,7 +29,25 @@ Tested with a Galaxy S24+ and a CachyOS PC. Other devices and distributions may 
 
 ## Install on the PC
 
-Package names are for Arch-based distributions.
+Needs KDE Plasma 6 on Wayland. Download the package for your distribution from the [releases page](https://github.com/GGSuave/linux-link/releases):
+
+| Distribution | Install |
+|---|---|
+| Debian 13 | `sudo apt install ./linuxlink_*_debian13.deb` |
+| Ubuntu / Kubuntu 26.04 | `sudo apt install ./linuxlink_*_ubuntu2604.deb` |
+| Fedora KDE | `sudo dnf install ./linuxlink-*.rpm` |
+| Arch / CachyOS | `sudo pacman -U ./linuxlink-*.pkg.tar.zst` |
+
+LinuxLink then starts on login; to start it right away, open it from the application menu. Then:
+
+- Enable device discovery: `sudo systemctl enable --now avahi-daemon`
+- With `firewalld`: `sudo firewall-cmd --permanent --add-service=linuxlink && sudo firewall-cmd --reload`
+- Optional, for touch and pen on the second screen: `sudo cp /usr/share/linuxlink/60-linuxlink-uinput.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`. This lets any program in your session simulate input.
+- On Fedora, screen mirroring needs the full FFmpeg from [RPM Fusion](https://rpmfusion.org/).
+
+### Build from source
+
+Package names below are for Arch-based distributions.
 
 Build dependencies:
 

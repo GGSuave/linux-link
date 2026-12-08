@@ -1,0 +1,3 @@
+# Dá ao usuário logado acesso a /dev/uinput (toque e caneta na segunda tela).
+# Atenção: qualquer programa dessa sessão passa a poder simular entrada.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
