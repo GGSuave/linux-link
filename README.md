@@ -6,7 +6,10 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 
 > Both apps are available in English, Portuguese and Spanish, following your system language.
 >
-> This is a vibe-coded project, shared as is. Read the code before trusting it with your data.
+>
+> **About the code:** this is a vibe-coded project. The code was written by AI and **no human has reviewed it**, and it has not had a security audit. It has been tested by using it, which shows that the features work, not that the code is free of bugs or security flaws.
+>
+> LinuxLink is not meant to collect your data: it is designed to talk only to your paired PC on your local network, with no external servers and no telemetry. Still, it asks for sensitive permissions (SMS, calls, photos, Accessibility), so enable only what you will use. The code is open: reviews and [reports](https://github.com/GGSuave/linux-link/issues) are very welcome.
 
 ## Features
 
@@ -174,7 +177,9 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 
 > Os dois apps estão em inglês, português e espanhol, conforme o idioma do sistema.
 >
-> É um projeto feito com vibe coding, disponibilizado como está. Leia o código antes de confiar seus dados a ele.
+> **Sobre o código:** é um projeto feito com vibe coding. O código foi escrito por IA e **nenhum humano o revisou**, nem houve auditoria de segurança. Ele foi testado pelo uso, o que mostra que as funções funcionam, não que o código esteja livre de erros ou falhas de segurança.
+>
+> O LinuxLink não foi feito para coletar seus dados: ele é projetado para conversar só com o seu PC pareado, na rede local, sem servidores externos e sem telemetria. Mesmo assim, pede permissões sensíveis (SMS, ligações, fotos, Acessibilidade), então ative só o que for usar. O código é aberto: revisões e [relatos](https://github.com/GGSuave/linux-link/issues) são muito bem-vindos.
 
 ### Funções
 
@@ -324,7 +329,9 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 
 > Las dos aplicaciones están en inglés, portugués y español, según el idioma del sistema.
 >
-> Es un proyecto hecho con vibe coding y se ofrece tal cual. Lee el código antes de confiarle tus datos.
+> **Sobre el código:** es un proyecto hecho con vibe coding. El código fue escrito por IA y **ninguna persona lo ha revisado**, ni ha pasado una auditoría de seguridad. Se ha probado usándolo, lo que muestra que las funciones funcionan, no que el código esté libre de errores o fallos de seguridad.
+>
+> LinuxLink no está pensado para recopilar tus datos: está diseñado para comunicarse solo con tu PC vinculado, en la red local, sin servidores externos y sin telemetría. Aun así, pide permisos sensibles (SMS, llamadas, fotos, Accesibilidad), así que activa solo lo que vayas a usar. El código es abierto: las revisiones y los [reportes](https://github.com/GGSuave/linux-link/issues) son muy bienvenidos.
 
 ### Funciones
 
