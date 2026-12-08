@@ -1,5 +1,7 @@
 #include <QApplication>
 #include <QFileInfo>
+#include <QLocale>
+#include <QTranslator>
 #include <QTimer>
 #include <algorithm>
 #include <functional>
@@ -21,6 +23,9 @@ int main(int argc, char *argv[]) {
     app.setApplicationDisplayName("LinuxLink");
     app.setDesktopFileName("linuxlink");
     app.setQuitOnLastWindowClosed(false);
+    // Inglês no código; português e espanhol conforme o idioma do sistema.
+    QTranslator translator;
+    if (translator.load(QLocale(), "linuxlink", "_", ":/i18n")) app.installTranslator(&translator);
     QQuickStyle::setStyle("Basic");
     app.setWindowIcon(QIcon::fromTheme("linuxlink", QIcon::fromTheme("phone")));
 
@@ -64,8 +69,8 @@ int main(int argc, char *argv[]) {
 
     QSystemTrayIcon tray(QIcon::fromTheme("linuxlink", QIcon::fromTheme("phone")));
     QMenu menu;
-    menu.addAction("Abrir LinuxLink", win, [win] { win->show(); win->raise(); win->requestActivate(); });
-    menu.addAction("Sair", &app, &QApplication::quit);
+    menu.addAction(QCoreApplication::translate("main", "Open LinuxLink"), win, [win] { win->show(); win->raise(); win->requestActivate(); });
+    menu.addAction(QCoreApplication::translate("main", "Quit"), &app, &QApplication::quit);
     tray.setContextMenu(&menu);
     tray.setToolTip("LinuxLink");
     QObject::connect(&tray, &QSystemTrayIcon::activated, win, [win](auto r) {
@@ -83,14 +88,14 @@ int main(int argc, char *argv[]) {
         });
         if (!ready) {
             if (tries > 0) QTimer::singleShot(1000, &app, [&sendFromMenu, paths, tries] { sendFromMenu(paths, tries - 1); });
-            else tray.showMessage("LinuxLink", "Nenhum aparelho conectado: nada foi enviado");
+            else tray.showMessage("LinuxLink", QCoreApplication::translate("main", "No device connected: nothing was sent"));
             return;
         }
         QList<QUrl> urls;
         for (const QString &p : paths) urls << QUrl::fromLocalFile(p);
         backend.sendFiles(urls);
-        tray.showMessage("LinuxLink", paths.size() == 1 ? "Enviando " + QFileInfo(paths.first()).fileName()
-                                                        : QString("Enviando %1 arquivos").arg(paths.size()));
+        tray.showMessage("LinuxLink", paths.size() == 1 ? QCoreApplication::translate("main", "Sending %1").arg(QFileInfo(paths.first()).fileName())
+                                                        : QCoreApplication::translate("main", "Sending %1 files").arg(paths.size()));
     };
     if (!toSend.isEmpty()) sendFromMenu(toSend, 20);
 

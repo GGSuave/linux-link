@@ -38,7 +38,7 @@ class CastRequestActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         if (result == RESULT_OK && data != null)
             startForegroundService(Intent(this, CastService::class.java).putExtra("code", result).putExtra("data", data))
-        else LinkClient.send("unavailable", "message" to "Transmissão recusada no celular")
+        else LinkClient.send("unavailable", "message" to getString(R.string.cast_refused))
         finish()
     }
 }
@@ -87,7 +87,7 @@ class CastService : Service() {
             encode()
             getSystemService(DisplayManager::class.java).registerDisplayListener(rotation, Handler(mainLooper))
         } catch (e: Exception) {
-            LinkClient.send("unavailable", "message" to "Não consegui transmitir: ${e.message}")
+            LinkClient.send("unavailable", "message" to getString(R.string.cast_failed, e.message ?: ""))
             stopSelf()
         }
         return START_NOT_STICKY
@@ -95,10 +95,10 @@ class CastService : Service() {
 
     private fun foreground() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("cast", "Espelhamento", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("cast", getString(R.string.cast_channel), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, CastService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, "cast").setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Tela sendo exibida no PC").addAction(0, "Parar", stop).setOngoing(true).build()
+            .setContentTitle(getString(R.string.cast_showing)).addAction(0, getString(R.string.stop), stop).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         else startForeground(2, n)
     }

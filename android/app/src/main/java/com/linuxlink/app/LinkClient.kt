@@ -21,7 +21,7 @@ import javax.net.ssl.X509TrustManager
 
 /** Conexão WSS com o desktop. TLS com certificado fixado pelo SHA-256 recebido no QR. */
 object LinkClient {
-    var state by mutableStateOf("Desconectado")
+    var state by mutableStateOf("")
     var connected by mutableStateOf(false)
     var pcName by mutableStateOf("")
     /** Motivo da última falha, mantido visível enquanto as novas tentativas acontecem. */
@@ -58,6 +58,7 @@ object LinkClient {
         app = c.applicationContext
         prefs = Prefs(app)
         pcName = prefs.pcName
+        state = app.getString(R.string.disconnected)
     }
 
     fun parsePairingUri(uri: String): Boolean {
@@ -76,7 +77,7 @@ object LinkClient {
     }
 
     fun unpair() {
-        stop(); prefs.clear(); pcName = ""; problem = ""; state = "Desconectado"
+        stop(); prefs.clear(); pcName = ""; problem = ""; state = app.getString(R.string.disconnected)
     }
 
     @Synchronized fun start() {
@@ -94,7 +95,7 @@ object LinkClient {
         ws = null
         had?.cancel()
         thread?.interrupt(); thread = null
-        setState("Desconectado", false)
+        setState(app.getString(R.string.disconnected), false)
         // espelhamento, segunda tela e transferências morrem junto com a conexão
         if (had != null) onDrop?.invoke()
     }
@@ -132,10 +133,10 @@ object LinkClient {
 
     private fun explain(t: Throwable): String = when {
         t is java.net.SocketTimeoutException ->
-            "O PC não respondeu. Normalmente é o firewall do PC bloqueando a porta ${prefs.port}, ou os dois estão em redes diferentes."
-        t is java.net.ConnectException -> "Conexão recusada. Confira se o LinuxLink está aberto no PC."
-        t is javax.net.ssl.SSLException -> "O certificado do PC não confere. Pareie novamente."
-        else -> "Falha na conexão: ${t.message ?: t.javaClass.simpleName}"
+            app.getString(R.string.err_timeout, prefs.port)
+        t is java.net.ConnectException -> app.getString(R.string.err_refused)
+        t is javax.net.ssl.SSLException -> app.getString(R.string.err_cert)
+        else -> app.getString(R.string.err_other, t.message ?: t.javaClass.simpleName)
     }
 
     private fun client(): OkHttpClient {
@@ -144,7 +145,7 @@ object LinkClient {
             override fun checkClientTrusted(chain: Array<X509Certificate>, t: String) {}
             override fun checkServerTrusted(chain: Array<X509Certificate>, t: String) {
                 val h = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
-                if (h != fp) throw CertificateException("Certificado do PC não confere com o pareamento")
+                if (h != fp) throw CertificateException("PC certificate does not match the pairing")
             }
             override fun getAcceptedIssuers() = arrayOf<X509Certificate>()
         }
@@ -165,7 +166,7 @@ object LinkClient {
             // tenta o cabo primeiro; sem túnel a recusa é imediata e segue para o Wi-Fi
             for (host in listOf(USB) + prefs.hosts.filter { it != USB }) {
                 if (!alive()) break
-                setState("Conectando a $host…", false)
+                setState(app.getString(R.string.connecting_to, host), false)
                 var everOpened = false
                 var sentToken = false
                 var rejected = false
@@ -182,7 +183,7 @@ object LinkClient {
                     }
                     private fun linked() {
                         usb = host == USB; session++
-                        setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                        setState(app.getString(if (usb) R.string.connected_usb else R.string.connected), true); onLinked()
                     }
                     override fun onMessage(w: WebSocket, text: String) {
                         if (!alive()) return
@@ -202,12 +203,12 @@ object LinkClient {
                                 prefs.pendingToken = ""; w.close(1000, null) // já pareado: tenta de novo com o segredo
                             } else if (sentToken) {
                                 running = false; prefs.pendingToken = ""
-                                setState("Pareamento recusado", false)
-                                main.post { problem = "O QR code expirou. Gere um novo no PC." }
+                                setState(app.getString(R.string.pairing_refused), false)
+                                main.post { problem = app.getString(R.string.qr_expired) }
                             } else {
                                 // não desiste: pode ser passageiro (ex.: o PC restaurando a configuração)
                                 rejected = true
-                                main.post { problem = "O PC não reconhece este celular. Se continuar, pareie novamente." }
+                                main.post { problem = app.getString(R.string.unknown_phone) }
                                 w.close(1000, null)
                             }
                             "unpaired" -> main.post { unpair() }
@@ -233,7 +234,7 @@ object LinkClient {
                 ws = null
                 session++
                 onDrop?.invoke()
-                setState("Desconectado", false)
+                setState(app.getString(R.string.disconnected), false)
                 if (everOpened) { backoff = if (rejected) 30000L else 1000L; break }
             }
             if (!alive()) return

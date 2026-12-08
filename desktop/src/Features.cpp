@@ -30,7 +30,7 @@ QString Backend::downloadDir() const {
 static QString uniquePath(const QString &dir, QString name) {
     name = QFileInfo(name).fileName();
     while (name.startsWith('.')) name.remove(0, 1);
-    if (name.isEmpty()) name = "arquivo";
+    if (name.isEmpty()) name = "file";
     const QFileInfo fi(name);
     QString path = dir + "/" + name;
     for (int i = 1; QFile::exists(path) || QFile::exists(path + ".part"); ++i)
@@ -41,9 +41,12 @@ static QString uniquePath(const QString &dir, QString name) {
 
 void Backend::setTransfer(const QString &key, const QString &devId, const QString &name, bool incoming,
                           double progress, const QString &state, const QString &path) {
-    const bool active = state == "Na fila" || state == "Enviando" || state == "Recebendo";
+    const bool active = state == "queued" || state == "sending" || state == "receiving";
+    const QString label = state == "queued" ? tr("Queued") : state == "sending" ? tr("Sending")
+        : state == "receiving" ? tr("Receiving") : state == "failed" ? tr("Failed")
+        : state == "sent" ? tr("Sent") : state == "received" ? tr("Received") : tr("Cancelled");
     const QVariantMap m{{"uid", key}, {"devId", devId}, {"device", deviceName(devId)}, {"name", name},
-                        {"incoming", incoming}, {"progress", progress}, {"state", state}, {"path", path},
+                        {"incoming", incoming}, {"progress", progress}, {"state", label}, {"failed", state == "failed"}, {"path", path},
                         {"active", active}};
     for (int i = 0; i < m_transfers.size(); ++i)
         if (m_transfers[i].toMap()["uid"].toString() == key) { m_transfers[i] = m; emit transfersChanged(); return; }
@@ -71,8 +74,8 @@ void Backend::startIncoming(const QString &devId, const QJsonObject &o) {
         QDir().mkpath(downloadDir());
         in.path = uniquePath(downloadDir(), in.name);
         in.file = std::make_shared<QFile>(in.path + ".part");
-        if (!in.file->open(QIODevice::WriteOnly)) { emit info("Não consegui salvar " + in.name); return; }
-        setTransfer("in" + key, devId, QFileInfo(in.path).fileName(), true, 0, "Recebendo");
+        if (!in.file->open(QIODevice::WriteOnly)) { emit info(tr("Could not save %1").arg(in.name)); return; }
+        setTransfer("in" + key, devId, QFileInfo(in.path).fileName(), true, 0, "receiving");
     }
     m_incoming.insert(key, in);
 }
@@ -98,8 +101,8 @@ void Backend::onBinary(const QByteArray &data) {
     if (overflow || (it->file && it->file->write(chunk) != chunk.size())) {
         if (it->file) {
             it->file->remove();
-            setTransfer("in" + key, devId, name, true, 0, "Falhou");
-            if (!overflow) emit info("Sem espaço para salvar " + name);
+            setTransfer("in" + key, devId, name, true, 0, "failed");
+            if (!overflow) emit info(tr("Not enough space to save %1").arg(name));
         }
         m_incoming.erase(it);
         send(s, {{"type", "file_cancel"}, {"tid", tid}});
@@ -109,7 +112,7 @@ void Backend::onBinary(const QByteArray &data) {
     it->got += chunk.size();
     if (!it->file) it->buffer += chunk;
     else if (int(it->got * 50 / it->size) != before)
-        setTransfer("in" + key, devId, name, true, double(it->got) / it->size, "Recebendo");
+        setTransfer("in" + key, devId, name, true, double(it->got) / it->size, "receiving");
 }
 
 void Backend::finishIncoming(const QString &devId, int tid) {
@@ -124,11 +127,11 @@ void Backend::finishIncoming(const QString &devId, int tid) {
     const QString name = QFileInfo(in.path).fileName();
     if (!flushed || in.got != in.size || !in.file->rename(in.path)) {
         in.file->remove();
-        setTransfer("in" + key, devId, name, true, 0, "Falhou");
+        setTransfer("in" + key, devId, name, true, 0, "failed");
         return;
     }
-    setTransfer("in" + key, devId, name, true, 1, "Recebido", in.path);
-    emit info((in.purpose == "photo" ? "Foto salva: " : "Arquivo recebido: ") + name);
+    setTransfer("in" + key, devId, name, true, 1, "received", in.path);
+    emit info((in.purpose == "photo" ? tr("Photo saved: %1") : tr("File received: %1")).arg(name));
 }
 
 void Backend::queueData(const QString &devId, const QString &name, const QString &mime, const QString &purpose,
@@ -140,9 +143,9 @@ void Backend::queueData(const QString &devId, const QString &name, const QString
     if (path.isEmpty()) { out.data = data; out.size = data.size(); }
     else {
         out.file = std::make_shared<QFile>(path);
-        if (!out.file->open(QIODevice::ReadOnly)) { emit info("Não consegui ler " + name); return; }
+        if (!out.file->open(QIODevice::ReadOnly)) { emit info(tr("Could not read %1").arg(name)); return; }
         out.size = out.file->size();
-        setTransfer(out.key, devId, name, false, 0, "Na fila", path);
+        setTransfer(out.key, devId, name, false, 0, "queued", path);
     }
     m_outgoing.append(out);
     m_pump.start();
@@ -150,11 +153,11 @@ void Backend::queueData(const QString &devId, const QString &name, const QString
 
 void Backend::sendFiles(const QList<QUrl> &urls) {
     const QStringList to = targets();
-    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
+    if (to.isEmpty()) { emit info(tr("No device connected")); return; }
     QMimeDatabase db;
     for (const QUrl &u : urls) {
         const QFileInfo fi(u.toLocalFile());
-        if (!fi.isFile()) { emit info("Só dá para enviar arquivos (não pastas)"); continue; }
+        if (!fi.isFile()) { emit info(tr("Only files can be sent (not folders)")); continue; }
         for (const QString &id : to)
             queueData(id, fi.fileName(), db.mimeTypeForFile(fi).name(), "file", fi.absoluteFilePath(), {});
     }
@@ -169,7 +172,7 @@ void Backend::pumpTransfers() {
         if (served.contains(o.devId)) continue;
         served.insert(o.devId);
         const auto fail = [&] {
-            if (o.file) setTransfer(o.key, o.devId, o.name, false, 0, "Falhou", o.path);
+            if (o.file) setTransfer(o.key, o.devId, o.name, false, 0, "failed", o.path);
             m_outgoing.removeAt(i--);
         };
         if (!online(o.devId)) { fail(); continue; }
@@ -193,11 +196,11 @@ void Backend::pumpTransfers() {
             const int before = int(o.sent * 50 / o.size);
             o.sent += chunk.size();
             if (o.file && int(o.sent * 50 / o.size) != before)
-                setTransfer(o.key, o.devId, o.name, false, double(o.sent) / o.size, "Enviando", o.path);
+                setTransfer(o.key, o.devId, o.name, false, double(o.sent) / o.size, "sending", o.path);
         }
         if (o.sent >= o.size) {
             send(s, {{"type", "file_end"}, {"tid", o.tid}});
-            if (o.file) setTransfer(o.key, o.devId, o.name, false, 1, "Enviado", o.path);
+            if (o.file) setTransfer(o.key, o.devId, o.name, false, 1, "sent", o.path);
             m_outgoing.removeAt(i--);
         }
     }
@@ -210,7 +213,7 @@ void Backend::cancelTransfer(const QString &key) {
         // o celular descarta o que recebeu porque o tamanho não confere
         if (o.started && online(o.devId)) send(m_devices[o.devId].sock, {{"type", "file_end"}, {"tid", o.tid}});
         m_outgoing.removeAt(i);
-        setTransfer(key, o.devId, o.name, false, 0, "Cancelado", o.path);
+        setTransfer(key, o.devId, o.name, false, 0, "cancelled", o.path);
         return;
     }
     if (!key.startsWith("in")) return;
@@ -222,7 +225,7 @@ void Backend::cancelTransfer(const QString &key) {
     it->file->remove();
     m_incoming.erase(it);
     if (online(devId)) send(m_devices[devId].sock, {{"type", "file_cancel"}, {"tid", tid}});
-    setTransfer(key, devId, name, true, 0, "Cancelado");
+    setTransfer(key, devId, name, true, 0, "cancelled");
 }
 
 void Backend::abortTransfers(const QString &devId) {
@@ -230,7 +233,7 @@ void Backend::abortTransfers(const QString &devId) {
         if (!it.key().startsWith(devId + "|")) { ++it; continue; }
         if (it->file) {
             it->file->remove();
-            setTransfer("in" + it.key(), devId, QFileInfo(it->path).fileName(), true, 0, "Falhou");
+            setTransfer("in" + it.key(), devId, QFileInfo(it->path).fileName(), true, 0, "failed");
         }
         it = m_incoming.erase(it);
     }
@@ -238,7 +241,7 @@ void Backend::abortTransfers(const QString &devId) {
         const Outgoing o = m_outgoing[i];
         if (o.devId != devId) continue;
         m_outgoing.removeAt(i);
-        if (o.file) setTransfer(o.key, devId, o.name, false, 0, "Falhou", o.path);
+        if (o.file) setTransfer(o.key, devId, o.name, false, 0, "failed", o.path);
     }
 }
 
@@ -265,7 +268,7 @@ QVariantList Backend::threads() const { return merged(m_threads, m_scope); }
 
 void Backend::requestPhotos(bool more) {
     const QStringList to = targets();
-    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
+    if (to.isEmpty()) { emit info(tr("No device connected")); return; }
     for (const QString &id : to) {
         if (!more) { m_photos.remove(id); m_photoNext.remove(id); }
         send(m_devices[id].sock, {{"type", "photos_request"}, {"offset", m_photoNext.value(id)}, {"limit", 40}});
@@ -280,7 +283,7 @@ void Backend::previewPhoto(const QString &devId, const QString &photoId) {
 }
 
 void Backend::fetchPhoto(const QString &devId, const QString &photoId) {
-    if (sendTo(devId, {{"type", "photo_get"}, {"id", photoId}})) emit info("Baixando foto…");
+    if (sendTo(devId, {{"type", "photo_get"}, {"id", photoId}})) emit info(tr("Downloading photo…"));
 }
 
 // ---------- SMS e chamadas ----------
@@ -340,14 +343,14 @@ void Backend::handleCall(Device &d, const QJsonObject &o) {
     const QString who = o["name"].toString().isEmpty() ? o["number"].toString() : o["name"].toString();
     Call &c = m_calls[d.id];
     c.state = state;
-    c.who = who.isEmpty() ? QString("Número desconhecido") : who;
+    c.who = who.isEmpty() ? tr("Unknown number") : who;
     QStringList actions;
-    if (state == "ringing") actions = {"answer", "Atender", "reject", "Recusar"};
-    else actions = {"reject", "Desligar"};
+    if (state == "ringing") actions = {"answer", tr("Answer"), "reject", tr("Decline")};
+    else actions = {"reject", tr("Hang up")};
     QDBusInterface ni("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                       "org.freedesktop.Notifications", QDBusConnection::sessionBus());
     QDBusReply<uint> r = ni.call("Notify", "LinuxLink · " + d.name, c.notif, "call-start",
-        state == "ringing" ? "Chamada recebida" : "Em chamada", m_bodyMarkup ? c.who.toHtmlEscaped() : c.who, actions,
+        state == "ringing" ? tr("Incoming call") : tr("On a call"), m_bodyMarkup ? c.who.toHtmlEscaped() : c.who, actions,
         QVariantMap{{"desktop-entry", "linuxlink"}, {"urgency", QVariant::fromValue<uchar>(2)}}, 0);
     if (r.isValid()) c.notif = r.value();
     emit callsChanged();
@@ -409,7 +412,7 @@ bool Backend::handleFeature(Device &d, const QJsonObject &o) {
         if (d.id == m_openDev && !m_openThread.isEmpty())
             send(d.sock, {{"type", "sms_messages_request"}, {"thread", m_openThread}});
     } else if (t == "unavailable") {
-        emit info(d.name + ": " + o["message"].toString("Falta permissão no celular"));
+        emit info(d.name + ": " + o["message"].toString(tr("Missing permission on the phone")));
     } else if (t == "call") {
         handleCall(d, o);
     } else {
@@ -420,18 +423,18 @@ bool Backend::handleFeature(Device &d, const QJsonObject &o) {
 
 // ---------- monitor virtual ----------
 void Backend::openMonitor(const QString &devId) { sendTo(devId, {{"type", "mon_open"}}); }
-void Backend::closeMonitor() { stopMonitor("Encerrado no PC"); }
+void Backend::closeMonitor() { stopMonitor(tr("Stopped on the PC")); }
 
 void Backend::startMonitor(const QString &devId, int width, int height) {
     // o mesmo aparelho pedindo de novo (tela recriada) não é motivo de aviso
     if (m_monitorDev == devId) { m_monitorDev.clear(); if (m_monitor) m_monitor->stop(); m_input.destroy(); }
-    else stopMonitor("Outro aparelho assumiu a segunda tela");
+    else stopMonitor(tr("Another device took over the second screen"));
     if (!m_monitor) {
         const QString cfg = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         m_monitor = new VirtualMonitor(cfg + "/screencast.token", this);
         connect(m_monitor, &VirtualMonitor::screenReady, this, [this](const QString &name) {
             if (m_input.create()) m_input.mapTo(name);
-            else emit info("Sem acesso a /dev/uinput: toque e caneta desativados");
+            else emit info(tr("No access to /dev/uinput: touch and pen disabled"));
         });
         connect(m_monitor, &VirtualMonitor::ready, this, [this](int w, int h) {
             if (!m_devices.contains(m_monitorDev)) return;
@@ -457,7 +460,7 @@ void Backend::startMonitor(const QString &devId, int width, int height) {
     if (width > 2400) { height = height * 2400 / width; width = 2400; }
     // pelo cabo há banda de sobra: imagem mais nítida
     m_monitor->start(QSize(width & ~7, height & ~7), viaUsb(m_devices[devId]) ? 35000 : 14000);
-    emit info("Criando a segunda tela… confirme a janela do Plasma, se aparecer");
+    emit info(tr("Creating the second screen… confirm the Plasma dialog if it appears"));
 }
 
 void Backend::stopMonitor(const QString &reason) {
@@ -551,10 +554,10 @@ void Backend::setCastSink(const QString &devId, QVideoSink *sink) {
 
 void Backend::startCast() {
     const QStringList to = targets();
-    if (to.isEmpty()) { emit info("Nenhum aparelho conectado"); return; }
+    if (to.isEmpty()) { emit info(tr("No device connected")); return; }
     for (const QString &id : to)
         if (!m_casts.contains(id)) send(m_devices[id].sock, {{"type", "cast_request"}});
-    emit info("Confirme a transmissão na tela do aparelho");
+    emit info(tr("Confirm the broadcast on the device screen"));
 }
 
 void Backend::beginCast(const QString &devId, const QJsonObject &o) {

@@ -33,7 +33,7 @@ object Transfers {
     private val main = Handler(Looper.getMainLooper())
     private val nextTid = AtomicInteger(1)
 
-    private class Incoming(val name: String, val size: Long, val out: OutputStream, val done: (Boolean) -> Unit) {
+    private class Incoming(val label: String, val size: Long, val out: OutputStream, val done: (Boolean) -> Unit) {
         var got = 0L
     }
     private val incoming = ConcurrentHashMap<Int, Incoming>()
@@ -44,13 +44,16 @@ object Transfers {
         private set
     var progress by mutableFloatStateOf(0f)
         private set
+    /** O cartão mostra um envio (que pode ser cancelado). */
+    var sending by mutableStateOf(false)
+        private set
     private var currentOut = 0
 
-    private fun show(text: String, done: Long, size: Long) {
+    private fun show(text: String, done: Long, size: Long, out: Boolean = false) {
         val p = if (size > 0) (done.toFloat() / size).coerceIn(0f, 1f) else 0f
-        main.post { label = text; progress = p }
+        main.post { label = text; progress = p; sending = out }
     }
-    private fun hide() { main.post { label = ""; progress = 0f } }
+    private fun hide() { main.post { label = ""; progress = 0f; sending = false } }
 
     /** O PC recusou ou cancelou o envio deste arquivo. */
     fun cancel(tid: Int) { cancelled.add(tid) }
@@ -60,13 +63,14 @@ object Transfers {
 
     fun start(c: Context, o: JSONObject) {
         val tid = o.optInt("tid")
-        val name = File(o.optString("name", "arquivo")).name.trimStart('.').ifEmpty { "arquivo" }
+        val name = File(o.optString("name", "file")).name.trimStart('.').ifEmpty { "file" }
         val mime = o.optString("mime", "application/octet-stream")
         val size = o.optLong("size")
+        val receiving = c.getString(R.string.receiving, name)
         try {
             incoming[tid] = if (o.optString("purpose") == "clipboard") {
                 val f = File(File(c.cacheDir, "clip").apply { mkdirs() }, "clipboard.png")
-                Incoming(name, size, f.outputStream()) { ok -> if (ok) main.post { ClipSync.setImageFromPc(c, f) } }
+                Incoming(receiving, size, f.outputStream()) { ok -> if (ok) main.post { ClipSync.setImageFromPc(c, f) } }
             } else if (Build.VERSION.SDK_INT >= 29) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -75,17 +79,17 @@ object Transfers {
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-                Incoming(name, size, c.contentResolver.openOutputStream(uri)!!) { ok ->
+                Incoming(receiving, size, c.contentResolver.openOutputStream(uri)!!) { ok ->
                     if (ok) {
                         c.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                        toast(c, "Recebido em Downloads/LinuxLink: $name")
+                        toast(c, c.getString(R.string.received_downloads, name))
                     } else c.contentResolver.delete(uri, null, null)
                 }
             } else {
                 val f = File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
-                Incoming(name, size, f.outputStream()) { ok -> if (ok) toast(c, "Recebido: ${f.path}") else f.delete() }
+                Incoming(receiving, size, f.outputStream()) { ok -> if (ok) toast(c, c.getString(R.string.received, f.path)) else f.delete() }
             }
-        } catch (e: Exception) { toast(c, "Não consegui salvar $name") }
+        } catch (e: Exception) { toast(c, c.getString(R.string.save_failed, name)) }
     }
 
     fun chunk(b: ByteString) {
@@ -97,7 +101,7 @@ object Transfers {
             val d = b.substring(4).toByteArray()
             val before = if (t.size > 0) t.got * 50 / t.size else 0
             t.out.write(d); t.got += d.size
-            if (t.size > 1_000_000 && t.got * 50 / t.size != before) show("Recebendo ${t.name}", t.got, t.size)
+            if (t.size > 1_000_000 && t.got * 50 / t.size != before) show(t.label, t.got, t.size)
         } catch (e: Exception) { incoming.remove(tid); finish(t, false) }
     }
 
@@ -117,7 +121,7 @@ object Transfers {
     fun sendUri(c: Context, uri: Uri, purpose: String = "file") {
         val app = c.applicationContext
         try {
-            var name = uri.lastPathSegment ?: "arquivo"
+            var name = uri.lastPathSegment ?: "file"
             var size = -1L
             app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
                 if (it.moveToFirst()) {
@@ -127,10 +131,10 @@ object Transfers {
             }
             if (size < 0) size = app.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
             val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
-            if (size < 0) { toast(app, "Não consegui descobrir o tamanho de $name"); return }
+            if (size < 0) { toast(app, app.getString(R.string.size_unknown, name)); return }
             val stream = app.contentResolver.openInputStream(uri) ?: return
             push(app, name, mime, purpose, size, stream)
-        } catch (e: Exception) { toast(app, "Não consegui ler o arquivo") }
+        } catch (e: Exception) { toast(app, app.getString(R.string.read_failed)) }
     }
 
     fun sendBytes(c: Context, name: String, mime: String, purpose: String, data: ByteArray) =
@@ -144,7 +148,7 @@ object Transfers {
                 val tid = nextTid.getAndIncrement()
                 val session = LinkClient.session
                 fun alive() = LinkClient.session == session && tid !in cancelled
-                if (purpose == "file") { currentOut = tid; show("Enviando $name", 0, size) }
+                if (purpose == "file") { currentOut = tid; show(c.getString(R.string.sending, name), 0, size, true) }
                 var ok = LinkClient.send("file_start", "tid" to tid, "name" to name, "mime" to mime,
                     "purpose" to purpose, "size" to size)
                 val buf = ByteArray(CHUNK + 4)
@@ -157,7 +161,7 @@ object Transfers {
                         while (alive() && LinkClient.connected && LinkClient.queueSize() > 4L * 1024 * 1024) Thread.sleep(10)
                         ok = alive() && LinkClient.sendBinary(buf.toByteString(0, n + 4))
                         sent += n
-                        if (purpose == "file") show("Enviando $name", sent, size)
+                        if (purpose == "file") show(c.getString(R.string.sending, name), sent, size, true)
                     }
                 } catch (e: Exception) { ok = false }
                 // cancelado aqui: o fim antecipado faz o PC descartar o pedaço
@@ -165,7 +169,7 @@ object Transfers {
                 ok = ok && alive() && sent == size
                 if (sameSession) { val ended = LinkClient.send("file_end", "tid" to tid); ok = ok && ended }
                 cancelled.remove(tid); currentOut = 0; hide()
-                if (purpose == "file") toast(c, if (ok) "Enviado: $name" else "Falha ao enviar $name")
+                if (purpose == "file") toast(c, c.getString(if (ok) R.string.sent else R.string.send_failed, name))
             }
         }
     }

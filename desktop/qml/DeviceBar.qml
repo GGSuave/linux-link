@@ -6,7 +6,7 @@ Flow {
     spacing: 8
     visible: backend.devices.length > 0
     Chip {
-        text: "Todos os aparelhos"
+        text: qsTr("All devices")
         selected: backend.scope === ""
         onClicked: backend.scope = ""
     }

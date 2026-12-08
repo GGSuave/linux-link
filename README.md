@@ -4,7 +4,7 @@
 
 Link Android phones and tablets to a Linux PC (KDE Plasma) over your local network, similar to "Link to Windows". No USB debugging, no developer mode, no account.
 
-> **Note:** the interface of both apps is currently in **Portuguese only**.
+> Both apps are available in English, Portuguese and Spanish, following your system language.
 >
 > This is a vibe-coded project, shared as is. Read the code before trusting it with your data.
 
@@ -51,7 +51,7 @@ Package names below are for Arch-based distributions.
 
 Build dependencies:
 
-    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia qt6-tools kguiaddons gstreamer gst-plugins-base-libs
 
 Runtime dependencies:
 
@@ -81,9 +81,9 @@ System setup:
 ## Install on Android
 
 1. Download `LinuxLink.apk` from the [releases page](https://github.com/GGSuave/linux-link/releases) and open it. Allow installs from that source if asked.
-2. On the PC, click **Adicionar aparelho** (add device).
-3. In the app, tap **Ler QR code do PC** (scan the PC's QR code).
-4. Turn on what you want under **Para ativar** (to enable).
+2. On the PC, click **Add device**.
+3. In the app, tap **Scan the PC's QR code**.
+4. Turn on what you want under **To enable**.
 
 Android may block some permissions for apps installed outside a store. If it does, go to **Settings › Apps › LinuxLink › ⋮ › Allow restricted settings** and try again.
 
@@ -107,7 +107,7 @@ A paired PC has broad access to your device. Pair only computers you trust. Pair
 
 - SMS, calls and the second screen work with one device at a time.
 - SMS does not include MMS or RCS.
-- Android does not let background apps read the clipboard. LinuxLink uses Accessibility to notice a copy (a "Copy" button or a "copied" message, in English or Portuguese), so some apps may be missed. Opening LinuxLink sends the current clipboard.
+- Android does not let background apps read the clipboard. LinuxLink uses Accessibility to notice a copy (a "Copy" button or a "copied" message, in English, Portuguese or Spanish), so some apps may be missed. Opening LinuxLink sends the current clipboard.
 
 ## Build the Android app
 
@@ -151,7 +151,7 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 
 Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red local, al estilo de "Enlace Móvil" de Windows. Sin depuración USB, sin modo desarrollador y sin cuenta. Es un proyecto hecho con vibe coding y se ofrece tal cual.
 
-> La interfaz de las aplicaciones por ahora está **solo en portugués**.
+> Las aplicaciones están en inglés, portugués y español, según el idioma del sistema.
 
 **Funciones:** notificaciones en el PC, SMS y llamadas, fotos, envío de archivos, portapapeles compartido, duplicación de pantalla con control, segunda pantalla con tacto y lápiz, varios dispositivos vinculados.
 
@@ -162,9 +162,9 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 **Instalación en Android:**
 
 1. Descarga `LinuxLink.apk` desde la [página de releases](https://github.com/GGSuave/linux-link/releases) y abre el archivo.
-2. En el PC, haz clic en **Adicionar aparelho** (añadir dispositivo).
-3. En la app, toca **Ler QR code do PC** (leer el código QR).
-4. Activa lo que quieras en **Para ativar**. Si Android lo bloquea: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
+2. En el PC, haz clic en **Añadir dispositivo**.
+3. En la app, toca **Escanear el QR del PC**.
+4. Activa lo que quieras en **Por activar**. Si Android lo bloquea: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
 
 **Privacidad:** la app solo se comunica con el PC vinculado, mediante una conexión cifrada. No hay servidores externos ni telemetría. El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de confianza.
 

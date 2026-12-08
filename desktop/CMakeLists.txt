@@ -6,7 +6,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(KF6GuiAddons REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GST REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0)
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 WebSockets Network DBus Multimedia)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 WebSockets Network DBus Multimedia LinguistTools)
 qt_standard_project_setup(REQUIRES 6.5)
 
 qt_add_executable(linuxlink
@@ -26,6 +26,7 @@ qt_add_qml_module(linuxlink
     QML_FILES qml/Main.qml qml/LinkStyle.qml qml/Card.qml qml/Btn.qml qml/Chip.qml qml/DeviceBar.qml qml/SyncModel.qml qml/PageFrame.qml qml/HomePage.qml
         qml/NotificationsPage.qml qml/MessagesPage.qml qml/PhotosPage.qml qml/FilesPage.qml qml/ScreenPage.qml qml/MirrorWindow.qml
 )
+qt_add_translations(linuxlink TS_FILES i18n/linuxlink_pt.ts i18n/linuxlink_es.ts)
 target_include_directories(linuxlink PRIVATE third_party src)
 target_link_libraries(linuxlink PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick
     Qt6::QuickControls2 Qt6::WebSockets Qt6::Network Qt6::DBus Qt6::Multimedia KF6::GuiAddons PkgConfig::GST)

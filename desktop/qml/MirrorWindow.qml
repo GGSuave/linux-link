@@ -80,7 +80,7 @@ Window {
             anchors.centerIn: parent; spacing: 6
             visible: mirror.cast.control === true
             Repeater {
-                model: [ { t: "‹ Voltar", a: "back" }, { t: "○ Início", a: "home" }, { t: "▢ Recentes", a: "recents" } ]
+                model: [ { t: qsTr("‹ Back"), a: "back" }, { t: qsTr("○ Home"), a: "home" }, { t: qsTr("▢ Recents"), a: "recents" } ]
                 delegate: ToolButton {
                     required property var modelData
                     text: modelData.t; palette.buttonText: "white"; background: null
@@ -89,6 +89,6 @@ Window {
             }
         }
         Text { anchors.centerIn: parent; visible: mirror.cast.control !== true; color: "#bbb"; font.pixelSize: 12
-            text: "Só visualização: o controle não está ativado no celular" }
+            text: qsTr("View only: control is not enabled on the phone") }
     }
 }

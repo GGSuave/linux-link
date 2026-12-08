@@ -19,10 +19,10 @@ class LinkTile : TileService() {
         t.state = if (p.paired && p.enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = "LinuxLink"
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = when {
-            !p.paired -> "Não pareado"
-            !p.enabled -> "Desligado"
-            LinkClient.connected -> "Conectado"
-            else -> "Procurando PC"
+            !p.paired -> getString(R.string.tile_unpaired)
+            !p.enabled -> getString(R.string.off)
+            LinkClient.connected -> getString(R.string.connected)
+            else -> getString(R.string.searching_pc)
         }
         t.updateTile()
     }

@@ -141,7 +141,7 @@ class ControlService : AccessibilityService() {
     private fun edit(insert: String, delete: Boolean) {
         val n = focused() ?: return
         // o texto de campos de senha chega mascarado: reescrevê-lo corromperia a senha
-        if (n.isPassword) { LinkClient.send("unavailable", "message" to "Digite senhas direto no celular"); return }
+        if (n.isPassword) { LinkClient.send("unavailable", "message" to getString(R.string.type_on_phone)); return }
         val cur = if (n.isShowingHintText) "" else n.text?.toString() ?: ""
         var a = n.textSelectionStart.takeIf { it in 0..cur.length } ?: cur.length
         val b = n.textSelectionEnd.takeIf { it in a..cur.length } ?: a

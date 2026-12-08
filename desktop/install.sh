@@ -25,14 +25,16 @@ cat > "$APP" <<DESK
 [Desktop Entry]
 Type=Application
 Name=LinuxLink
-Comment=Conecte seu celular Android ao Linux
+Comment=Connect your Android phone to Linux
+Comment[pt]=Conecte seu celular Android ao Linux
+Comment[es]=Conecta tu teléfono Android a Linux
 Exec=$BIN
 Icon=linuxlink
 Terminal=false
 Categories=Utility;
 StartupWMClass=linuxlink
 DESK
-# "Enviar para o celular" no menu de contexto (o KDE exige o arquivo executável)
+# "Send to phone" no menu de contexto (o KDE exige o arquivo executável)
 mkdir -p "$(dirname "$MENU")"
 cat > "$MENU" <<DESK
 [Desktop Entry]
@@ -42,7 +44,9 @@ Actions=enviar;
 X-KDE-Priority=TopLevel
 
 [Desktop Action enviar]
-Name=Enviar para o celular
+Name=Send to phone
+Name[pt]=Enviar para o celular
+Name[es]=Enviar al teléfono
 Icon=linuxlink
 Exec="$BIN" --send %F
 DESK

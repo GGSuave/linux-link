@@ -6,10 +6,10 @@ import QtQuick.Layouts
 
 PageFrame {
     id: root
-    title: "Arquivos"
+    title: qsTr("Files")
     actions: [
-        Btn { text: "Abrir pasta"; onClicked: backend.openPath(backend.downloadDir) },
-        Btn { text: "Enviar arquivos"; primary: true; enabled: root.targets.length > 0; onClicked: dialog.open() }
+        Btn { text: qsTr("Open folder"); onClicked: backend.openPath(backend.downloadDir) },
+        Btn { text: qsTr("Send files"); primary: true; enabled: root.targets.length > 0; onClicked: dialog.open() }
     ]
     FileDialog { id: dialog; fileMode: FileDialog.OpenFiles; onAccepted: backend.sendFiles(selectedFiles) }
 
@@ -18,10 +18,10 @@ PageFrame {
         Column {
             anchors.centerIn: parent; spacing: 6; width: parent.width - 32
             Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; color: LinkStyle.text; font.pixelSize: 16; font.weight: Font.DemiBold; textFormat: Text.PlainText
-                text: root.targets.length === 0 ? "Nenhum aparelho conectado"
-                    : "Arraste arquivos para enviar a " + root.targets.map(d => d.name).join(" e ") }
+                text: root.targets.length === 0 ? qsTr("No device connected")
+                    : qsTr("Drag files to send to %1").arg(root.targets.map(d => d.name).join(qsTr(" and "))) }
             Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: LinkStyle.muted; font.pixelSize: 12
-                text: "No celular: Compartilhar › Enviar para o PC. Recebidos vão para " + backend.downloadDir }
+                text: qsTr("On the phone: Share › Send to PC. Received files go to %1").arg(backend.downloadDir) }
         }
     }
     ListView {
@@ -37,8 +37,8 @@ PageFrame {
                 RowLayout {
                     Text { text: (row.model.incoming ? "↓  " : "↑  ") + row.model.name + (root.showDevice ? "  ·  " + row.model.device : "")
                         textFormat: Text.PlainText; color: LinkStyle.text; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                    Text { text: row.model.state; color: row.model.state === "Falhou" ? "#e5534b" : LinkStyle.muted; font.pixelSize: 12 }
-                    ToolButton { visible: row.model.active; text: "Cancelar"; font.pixelSize: 11; implicitHeight: 18; padding: 0
+                    Text { text: row.model.state; color: row.model.failed ? "#e5534b" : LinkStyle.muted; font.pixelSize: 12 }
+                    ToolButton { visible: row.model.active; text: qsTr("Cancel"); font.pixelSize: 11; implicitHeight: 18; padding: 0
                         palette.buttonText: LinkStyle.accent; background: null; onClicked: backend.cancelTransfer(row.model.uid) }
                 }
                 Rectangle {

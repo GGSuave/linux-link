@@ -5,7 +5,7 @@ import QtQuick.Layouts
 
 PageFrame {
     id: root
-    title: "Fotos"
+    title: qsTr("Photos")
     property string shownUid: ""   // foto aberta
     readonly property int shown: {
         var l = backend.photos
@@ -26,10 +26,10 @@ PageFrame {
         function onScopeChanged() { viewer.close(); if (root.visible && root.targets.length) backend.requestPhotos(false) }
     }
     actions: [
-        Btn { text: "Carregar mais"; enabled: root.targets.length > 0; onClicked: backend.requestPhotos(true) },
-        Btn { text: "Atualizar"; enabled: root.targets.length > 0; onClicked: backend.requestPhotos(false) }
+        Btn { text: qsTr("Load more"); enabled: root.targets.length > 0; onClicked: backend.requestPhotos(true) },
+        Btn { text: qsTr("Refresh"); enabled: root.targets.length > 0; onClicked: backend.requestPhotos(false) }
     ]
-    Text { text: "Clique em uma foto para visualizar."; color: LinkStyle.muted }
+    Text { text: qsTr("Click a photo to view it."); color: LinkStyle.muted }
     GridView {
         id: grid
         Layout.fillWidth: true; Layout.fillHeight: true; clip: true
@@ -72,7 +72,7 @@ PageFrame {
             Keys.onRightPressed: root.show(root.shown + 1)
             RowLayout {
                 Text { Layout.fillWidth: true; color: LinkStyle.text; font.weight: Font.DemiBold; textFormat: Text.PlainText; elide: Text.ElideMiddle
-                    text: viewer.ready ? backend.preview.name : "Carregando…" }
+                    text: viewer.ready ? backend.preview.name : qsTr("Loading…") }
                 Text { color: LinkStyle.muted; visible: viewer.ready; text: (backend.preview.size / 1048576).toFixed(1) + " MB" }
             }
             Item {
@@ -87,11 +87,11 @@ PageFrame {
             }
             RowLayout {
                 spacing: 8
-                Btn { text: "‹ Anterior"; enabled: root.shown > 0; onClicked: root.show(root.shown - 1) }
-                Btn { text: "Próxima ›"; enabled: root.shown >= 0 && root.shown < backend.photos.length - 1; onClicked: root.show(root.shown + 1) }
+                Btn { text: qsTr("‹ Previous"); enabled: root.shown > 0; onClicked: root.show(root.shown - 1) }
+                Btn { text: qsTr("Next ›"); enabled: root.shown >= 0 && root.shown < backend.photos.length - 1; onClicked: root.show(root.shown + 1) }
                 Item { Layout.fillWidth: true }
-                Btn { text: "Fechar"; onClicked: viewer.close() }
-                Btn { text: "Baixar original"; primary: true; enabled: root.shown >= 0
+                Btn { text: qsTr("Close"); onClicked: viewer.close() }
+                Btn { text: qsTr("Download original"); primary: true; enabled: root.shown >= 0
                     onClicked: backend.fetchPhoto(backend.photos[root.shown].devId, backend.photos[root.shown].id) }
             }
         }

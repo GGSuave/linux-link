@@ -52,7 +52,7 @@ class MonitorActivity : Activity(), SurfaceHolder.Callback {
         video = SurfaceView(this)
         status = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER; setPadding(60, 0, 60, 0)
-            text = "Criando a segunda tela…\nNa primeira vez, confirme a janela que aparece no PC."
+            text = getString(R.string.creating_monitor)
         }
         root.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         root.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
@@ -85,7 +85,7 @@ class MonitorActivity : Activity(), SurfaceHolder.Callback {
         val m = android.util.DisplayMetrics()
         @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(m)
         if (!LinkClient.send("mon_start", "width" to max(m.widthPixels, m.heightPixels), "height" to min(m.widthPixels, m.heightPixels)))
-            status.text = "O PC não está conectado."
+            status.text = getString(R.string.pc_is_not_connected)
     }
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {}
     override fun surfaceDestroyed(h: SurfaceHolder) { surfaceOk = false; stopDecoder() }
@@ -111,7 +111,7 @@ class MonitorActivity : Activity(), SurfaceHolder.Callback {
             "mon_stopped" -> {
                 val why = o.optString("reason")
                 stopDecoder()
-                status.text = why.ifEmpty { "Segunda tela encerrada." }
+                status.text = why.ifEmpty { getString(R.string.monitor_ended) }
                 status.visibility = View.VISIBLE
             }
         }

@@ -1,6 +1,12 @@
 # LinuxLink
 
-"Vincular ao Windows" para Linux: app desktop (KDE Plasma, Wayland) + app Android. Só rede local. Interface, comentários e commits em português.
+"Vincular ao Windows" para Linux: app desktop (KDE Plasma, Wayland) + app Android. Só rede local. Comentários e commits em português.
+
+## Idiomas
+Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Texto novo entra nos três.
+- PC: inglês no código (`qsTr`/`tr`), traduções em `desktop/i18n/*.ts` (atualizar com `/usr/lib/qt6/bin/lupdate desktop/src desktop/qml -locations none -ts desktop/i18n/*.ts`)
+- Android: `res/values/strings.xml` (inglês), `values-pt`, `values-es`
+- Nunca decidir nada comparando texto mostrado ao usuário.
 
 ## Decisões do projeto (não reverter sem pedir)
 - Área de transferência totalmente automática (texto e imagem, nos dois sentidos), sem botões de envio.
@@ -24,7 +30,7 @@ WSS na porta 48484. Certificado autoassinado fixado pelo SHA-256 que vai no QR (
 ## Dependências do PC (Arch/CachyOS)
 Compilar:
 
-    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia qt6-tools kguiaddons gstreamer gst-plugins-base-libs
 
 Rodar:
 

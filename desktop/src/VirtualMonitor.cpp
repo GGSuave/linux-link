@@ -51,12 +51,12 @@ void VirtualMonitor::start(const QSize &wanted, int kbps) {
     m_forceSize = true;
     QVariantMap o{{"handle_token", prepareRequest(SLOT(onSessionCreated(uint,QVariantMap)))},
                   {"session_handle_token", QString("linuxlinks%1").arg(m_serial)}};
-    if (!callPortal("CreateSession", {o})) fail("O portal de captura de tela não respondeu");
+    if (!callPortal("CreateSession", {o})) fail(tr("The screen capture portal did not respond"));
 }
 
 void VirtualMonitor::onSessionCreated(uint code, const QVariantMap &results) {
     if (!m_active) return;
-    if (code != 0) { fail("Não foi possível criar a sessão de captura"); return; }
+    if (code != 0) { fail(tr("Could not create the capture session")); return; }
     m_session = results["session_handle"].toString();
     QDBusConnection::sessionBus().connect(kSvc, m_session, "org.freedesktop.portal.Session", "Closed",
                                           this, SLOT(onSessionClosed()));
@@ -68,22 +68,22 @@ void VirtualMonitor::onSessionCreated(uint code, const QVariantMap &results) {
     QFile f(m_tokenFile);
     if (f.open(QIODevice::ReadOnly)) o["restore_token"] = QString::fromUtf8(f.readAll()).trimmed();
     if (!callPortal("SelectSources", {QVariant::fromValue(QDBusObjectPath(m_session)), o}))
-        fail("O portal recusou o monitor virtual");
+        fail(tr("The portal refused the virtual monitor"));
 }
 
 void VirtualMonitor::onSourcesSelected(uint code, const QVariantMap &) {
     if (!m_active) return;
-    if (code != 0) { fail("O portal recusou o monitor virtual"); return; }
+    if (code != 0) { fail(tr("The portal refused the virtual monitor")); return; }
     m_screensBefore.clear();
     for (QScreen *s : QGuiApplication::screens()) m_screensBefore << s->name();
     QVariantMap o{{"handle_token", prepareRequest(SLOT(onStarted(uint,QVariantMap)))}};
     if (!callPortal("Start", {QVariant::fromValue(QDBusObjectPath(m_session)), QString(), o}))
-        fail("Não foi possível iniciar a captura");
+        fail(tr("Could not start the capture"));
 }
 
 void VirtualMonitor::onStarted(uint code, const QVariantMap &results) {
     if (!m_active) return;
-    if (code != 0) { fail("A permissão foi negada no PC"); return; }
+    if (code != 0) { fail(tr("Permission was denied on the PC")); return; }
     const QString token = results["restore_token"].toString();
     QFile f(m_tokenFile);
     if (!token.isEmpty() && f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(token.toUtf8());
@@ -101,7 +101,7 @@ void VirtualMonitor::onStarted(uint code, const QVariantMap &results) {
     QDBusMessage m = QDBusMessage::createMethodCall(kSvc, kPath, kCast, "OpenPipeWireRemote");
     m << QVariant::fromValue(QDBusObjectPath(m_session)) << QVariantMap();
     QDBusReply<QDBusUnixFileDescriptor> r = QDBusConnection::sessionBus().call(m);
-    if (!m_node || !r.isValid()) { fail("O portal não entregou o vídeo"); return; }
+    if (!m_node || !r.isValid()) { fail(tr("The portal did not deliver the video")); return; }
     m_fd = fcntl(r.value().fileDescriptor(), F_DUPFD_CLOEXEC, 3);
 
     const int gen = ++m_generation;
@@ -200,7 +200,7 @@ void VirtualMonitor::gstError(const QString &text) {
     qWarning() << "gstreamer:" << text;
     if (m_forceSize && !m_gotFrame) { m_forceSize = false; startPipeline(); return; }
     if (!m_software && !m_gotFrame) { m_software = true; m_forceSize = true; startPipeline(); return; }
-    fail("Falha ao codificar a tela (veja o registro do PC)");
+    fail(tr("Failed to encode the screen (see the PC log)"));
 }
 
 void VirtualMonitor::stopPipeline() {
@@ -224,7 +224,7 @@ void VirtualMonitor::stop() {
     }
 }
 
-void VirtualMonitor::onSessionClosed() { fail("O monitor virtual foi encerrado no PC"); }
+void VirtualMonitor::onSessionClosed() { fail(tr("The virtual monitor was closed on the PC")); }
 
 void VirtualMonitor::fail(const QString &reason) {
     if (!m_active) return;

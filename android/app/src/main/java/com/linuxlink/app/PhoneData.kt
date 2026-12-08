@@ -34,8 +34,8 @@ object PhoneData {
     fun photoPermission() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
                             else Manifest.permission.READ_EXTERNAL_STORAGE
 
-    private fun missing(what: String) =
-        LinkClient.send("unavailable", "message" to "Abra o LinuxLink no celular e permita: $what")
+    private fun missing(c: Context, what: Int) =
+        LinkClient.send("unavailable", "message" to c.getString(R.string.allow_on_phone, c.getString(what)))
 
     /** Registra os receptores assim que as permissões existirem. */
     @Synchronized fun register(a: Context) {
@@ -85,21 +85,21 @@ object PhoneData {
     fun handlers(a: Context) {
         fun on(type: String, f: (JSONObject) -> Unit) {
             LinkClient.handlers[type] = { o ->
-                io.execute { try { f(o) } catch (e: Exception) { LinkClient.send("unavailable", "message" to "Erro no celular: ${e.message}") } }
+                io.execute { try { f(o) } catch (e: Exception) { LinkClient.send("unavailable", "message" to a.getString(R.string.phone_error, e.message ?: "")) } }
             }
         }
         on("sms_threads_request") {
             // tablet sem chip: responde vazio em vez de cobrar permissão
             if (!a.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) LinkClient.send("sms_threads", "items" to JSONArray())
-            else if (has(a, Manifest.permission.READ_SMS)) threads(a) else missing("SMS e contatos")
+            else if (has(a, Manifest.permission.READ_SMS)) threads(a) else missing(a, R.string.perm_sms)
         }
-        on("sms_messages_request") { o -> if (has(a, Manifest.permission.READ_SMS)) messages(a, o.optString("thread")) else missing("SMS e contatos") }
-        on("sms_send") { o -> if (has(a, Manifest.permission.SEND_SMS)) sendSms(a, o.optString("address"), o.optString("body")) else missing("SMS e contatos") }
-        on("photos_request") { o -> if (has(a, photoPermission())) photos(a, o.optInt("offset"), o.optInt("limit", 40)) else missing("Fotos") }
+        on("sms_messages_request") { o -> if (has(a, Manifest.permission.READ_SMS)) messages(a, o.optString("thread")) else missing(a, R.string.perm_sms) }
+        on("sms_send") { o -> if (has(a, Manifest.permission.SEND_SMS)) sendSms(a, o.optString("address"), o.optString("body")) else missing(a, R.string.perm_sms) }
+        on("photos_request") { o -> if (has(a, photoPermission())) photos(a, o.optInt("offset"), o.optInt("limit", 40)) else missing(a, R.string.perm_photos) }
         on("photo_preview") { o ->
             val id = o.optString("id").toLongOrNull()
             if (id == null) return@on
-            if (!has(a, photoPermission())) { missing("Fotos"); return@on }
+            if (!has(a, photoPermission())) { missing(a, R.string.perm_photos); return@on }
             preview(a, id)
         }
         on("photo_get") { o ->
@@ -110,10 +110,10 @@ object PhoneData {
         on("dial") { o ->
             if (has(a, Manifest.permission.CALL_PHONE))
                 a.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", o.optString("number"), null), Bundle())
-            else missing("Chamadas")
+            else missing(a, R.string.perm_calls)
         }
         on("call_action") { o ->
-            if (!has(a, Manifest.permission.ANSWER_PHONE_CALLS)) { missing("Chamadas"); return@on }
+            if (!has(a, Manifest.permission.ANSWER_PHONE_CALLS)) { missing(a, R.string.perm_calls); return@on }
             val tm = a.getSystemService(TelecomManager::class.java)
             @Suppress("DEPRECATION")
             if (o.optString("action") == "answer") tm.acceptRingingCall()

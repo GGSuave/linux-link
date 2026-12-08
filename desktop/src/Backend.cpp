@@ -258,7 +258,7 @@ void Backend::send(QWebSocket *s, const QJsonObject &o) {
 }
 
 bool Backend::sendTo(const QString &devId, const QJsonObject &o) {
-    if (!online(devId)) { emit info("O aparelho está offline"); return false; }
+    if (!online(devId)) { emit info(tr("The device is offline")); return false; }
     send(m_devices[devId].sock, o);
     return true;
 }
@@ -424,7 +424,7 @@ void Backend::postNotification(Device &d, const QJsonObject &o) {
 
     if (!silent) {
         QStringList actions{"default", ""};
-        if (replyable && m_inlineReply) actions << "inline-reply" << "Responder";
+        if (replyable && m_inlineReply) actions << "inline-reply" << tr("Reply");
         QVariantMap hints{{"desktop-entry", "linuxlink"}};
         QDBusInterface ni(kNotifSvc, kNotifPath, kNotifSvc, QDBusConnection::sessionBus());
         // o corpo aceita marcação: sem escapar, quem manda a mensagem poderia injetar links

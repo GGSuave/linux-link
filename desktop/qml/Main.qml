@@ -16,7 +16,7 @@ ApplicationWindow {
 
     Connections {
         target: backend
-        function onPairingSucceeded(name) { pairPopup.close(); toast.show("Pareado com " + name) }
+        function onPairingSucceeded(name) { pairPopup.close(); toast.show(qsTr("Paired with %1").arg(name)) }
         function onInfo(text) { toast.show(text) }
     }
 
@@ -31,9 +31,9 @@ ApplicationWindow {
                 Text { text: "LinuxLink"; color: LinkStyle.text; font.pixelSize: 20; font.weight: Font.Bold; Layout.margins: 10; Layout.bottomMargin: 14 }
                 Repeater {
                     model: [
-                        { t: "Início", i: "go-home" }, { t: "Notificações", i: "notifications" },
-                        { t: "Mensagens", i: "mail-message" }, { t: "Fotos", i: "folder-pictures" },
-                        { t: "Arquivos", i: "folder-download" }, { t: "Tela", i: "video-display" }
+                        { t: qsTr("Home"), i: "go-home" }, { t: qsTr("Notifications"), i: "notifications" },
+                        { t: qsTr("Messages"), i: "mail-message" }, { t: qsTr("Photos"), i: "folder-pictures" },
+                        { t: qsTr("Files"), i: "folder-download" }, { t: qsTr("Screen"), i: "video-display" }
                     ]
                     delegate: ItemDelegate {
                         id: nav
@@ -50,7 +50,7 @@ ApplicationWindow {
                 }
                 Item { Layout.fillHeight: true }
                 Text { Layout.margins: 10; color: LinkStyle.muted; font.pixelSize: 11
-                    text: backend.listening ? "Porta " + backend.port : "Servidor parado" }
+                    text: backend.listening ? qsTr("Port %1").arg(backend.port) : qsTr("Server stopped") }
             }
         }
 
@@ -65,9 +65,9 @@ ApplicationWindow {
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: 28
                         Text { Layout.fillWidth: true; color: LinkStyle.text; font.weight: Font.DemiBold; textFormat: Text.PlainText; elide: Text.ElideRight
-                            text: (modelData.state === "ringing" ? "Chamada de " : "Em chamada: ") + modelData.who + "  ·  " + modelData.deviceName }
-                        Btn { visible: modelData.state === "ringing"; text: "Atender"; primary: true; tint: "#2e9e52"; onClicked: backend.callAction(modelData.device, "answer") }
-                        Btn { text: modelData.state === "ringing" ? "Recusar" : "Desligar"; primary: true; tint: "#d0443c"; onClicked: backend.callAction(modelData.device, "reject") }
+                            text: (modelData.state === "ringing" ? qsTr("Call from %1") : qsTr("On call: %1")).arg(modelData.who) + "  ·  " + modelData.deviceName }
+                        Btn { visible: modelData.state === "ringing"; text: qsTr("Answer"); primary: true; tint: "#2e9e52"; onClicked: backend.callAction(modelData.device, "answer") }
+                        Btn { text: modelData.state === "ringing" ? qsTr("Decline") : qsTr("Hang up"); primary: true; tint: "#d0443c"; onClicked: backend.callAction(modelData.device, "reject") }
                     }
                 }
             }
@@ -103,7 +103,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent; visible: drop.containsDrag; color: LinkStyle.fade(LinkStyle.accent, 0.25)
             border.color: LinkStyle.accent; border.width: 3
-            Text { anchors.centerIn: parent; text: backend.scope === "" ? "Solte para enviar a todos os aparelhos" : "Solte para enviar ao aparelho selecionado"
+            Text { anchors.centerIn: parent; text: backend.scope === "" ? qsTr("Drop to send to all devices") : qsTr("Drop to send to the selected device")
                 color: LinkStyle.text; font.pixelSize: 22; font.weight: Font.Bold }
         }
     }
@@ -116,19 +116,19 @@ ApplicationWindow {
         background: Card {}
         contentItem: ColumnLayout {
             spacing: 12
-            Text { text: "Parear celular ou tablet"; color: LinkStyle.text; font.pixelSize: 19; font.weight: Font.Bold }
-            Text { text: "No app LinuxLink, toque em “Ler QR code do PC”. Os dois precisam estar na mesma rede."
+            Text { text: qsTr("Pair a phone or tablet"); color: LinkStyle.text; font.pixelSize: 19; font.weight: Font.Bold }
+            Text { text: qsTr("In the LinuxLink app, tap “Scan the PC's QR code”. Both must be on the same network.")
                 color: LinkStyle.muted; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Image {
                 Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 300; Layout.preferredHeight: 300
                 sourceSize: Qt.size(300, 300); smooth: false; cache: false
                 source: backend.pairingUri ? "image://qr/" + encodeURIComponent(backend.pairingUri) : ""
             }
-            Text { text: backend.pairingUri ? "O código expira em 5 minutos." : "O código expirou."; color: LinkStyle.muted; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
+            Text { text: backend.pairingUri ? qsTr("The code expires in 5 minutes.") : qsTr("The code has expired."); color: LinkStyle.muted; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Btn { text: "Gerar outro"; visible: !backend.pairingUri; primary: true; onClicked: backend.startPairing() }
-                Btn { text: "Cancelar"; onClicked: pairPopup.close() }
+                Btn { text: qsTr("Generate another"); visible: !backend.pairingUri; primary: true; onClicked: backend.startPairing() }
+                Btn { text: qsTr("Cancel"); onClicked: pairPopup.close() }
             }
         }
     }

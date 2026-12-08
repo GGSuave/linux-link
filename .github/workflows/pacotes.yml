@@ -30,7 +30,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake ninja-build pkg-config file \
-            qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev libkf6guiaddons-dev \
+            qt6-base-dev qt6-declarative-dev qt6-websockets-dev qt6-multimedia-dev libkf6guiaddons-dev qt6-tools-dev qt6-l10n-tools \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
           cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build
@@ -40,7 +40,7 @@ jobs:
         if: matrix.family == 'rpm'
         run: |
           dnf install -y gcc-c++ cmake ninja-build pkgconf rpm-build qt6-qtbase-devel qt6-qtdeclarative-devel \
-            qt6-qtwebsockets-devel qt6-qtmultimedia-devel kf6-kguiaddons-devel gstreamer1-devel gstreamer1-plugins-base-devel
+            qt6-qtwebsockets-devel qt6-qtmultimedia-devel kf6-kguiaddons-devel qt6-qttools-devel qt6-linguist gstreamer1-devel gstreamer1-plugins-base-devel
           cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build
           cd build && cpack -G RPM
@@ -49,7 +49,7 @@ jobs:
         if: matrix.family == 'arch'
         run: |
           pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-declarative qt6-websockets \
-            qt6-multimedia kguiaddons gstreamer gst-plugins-base-libs
+            qt6-multimedia qt6-tools kguiaddons gstreamer gst-plugins-base-libs
           useradd -m construtor && chown -R construtor .
           cd desktop/packaging/arch && su construtor -c 'makepkg -d --noconfirm'
           mkdir ../../../saida && cp *.pkg.tar.zst ../../../saida/

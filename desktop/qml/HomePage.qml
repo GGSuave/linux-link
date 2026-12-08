@@ -5,18 +5,18 @@ import QtQuick.Layouts
 
 PageFrame {
     id: root
-    title: "Início"
+    title: qsTr("Home")
     signal pairRequested()
     signal navigate(int index)
-    actions: Btn { text: "Adicionar aparelho"; primary: true; onClicked: root.pairRequested() }
+    actions: Btn { text: qsTr("Add device"); primary: true; onClicked: root.pairRequested() }
 
     Card {
         visible: backend.devices.length === 0
         Layout.fillWidth: true; Layout.preferredHeight: 110
         Column {
             anchors.centerIn: parent; spacing: 6
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Nenhum aparelho pareado"; color: LinkStyle.text; font.pixelSize: 18; font.weight: Font.DemiBold }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Clique em “Adicionar aparelho” e leia o QR code pelo app."; color: LinkStyle.muted }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("No paired device"); color: LinkStyle.text; font.pixelSize: 18; font.weight: Font.DemiBold }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Click “Add device” and scan the QR code with the app."); color: LinkStyle.muted }
         }
     }
 
@@ -25,10 +25,10 @@ PageFrame {
         visible: backend.devices.length > 0
         Repeater {
             model: [
-                { t: "Enviar arquivos", s: "Ou arraste para a janela", page: 4 },
-                { t: "Ver fotos", s: "As mais recentes", page: 3 },
-                { t: "Mensagens", s: "Ler e enviar SMS", page: 2 },
-                { t: "Tela", s: "Espelhar ou usar como monitor", page: 5 }
+                { t: qsTr("Send files"), s: qsTr("Or drag onto the window"), page: 4 },
+                { t: qsTr("View photos"), s: qsTr("The most recent ones"), page: 3 },
+                { t: qsTr("Messages"), s: qsTr("Read and send SMS"), page: 2 },
+                { t: qsTr("Screen"), s: qsTr("Mirror or use as a monitor"), page: 5 }
             ]
             delegate: Card {
                 required property var modelData
@@ -44,7 +44,7 @@ PageFrame {
         }
     }
 
-    Text { text: "Aparelhos pareados"; color: LinkStyle.muted; font.weight: Font.DemiBold; visible: backend.devices.length > 0; Layout.topMargin: 8 }
+    Text { text: qsTr("Paired devices"); color: LinkStyle.muted; font.weight: Font.DemiBold; visible: backend.devices.length > 0; Layout.topMargin: 8 }
     ListView {
         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
         model: backend.devices
@@ -67,11 +67,11 @@ PageFrame {
                     RowLayout {
                         Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4; color: modelData.online ? LinkStyle.ok : LinkStyle.muted }
                         Text { color: LinkStyle.muted; font.pixelSize: 12
-                            text: (modelData.online ? (modelData.usb ? "Conectado por USB" : "Conectado por Wi-Fi") : "Offline")
-                                + (modelData.online && modelData.battery >= 0 ? "  ·  Bateria " + modelData.battery + "%" + (modelData.charging ? " ⚡" : "") : "") }
+                            text: (modelData.online ? (modelData.usb ? qsTr("Connected over USB") : qsTr("Connected over Wi-Fi")) : qsTr("Offline"))
+                                + (modelData.online && modelData.battery >= 0 ? "  ·  " + qsTr("Battery %1%").arg(modelData.battery) + (modelData.charging ? " ⚡" : "") : "") }
                     }
                 }
-                Btn { text: "Esquecer"; onClicked: { confirm.devId = modelData.id; confirm.name = modelData.name; confirm.open() } }
+                Btn { text: qsTr("Forget"); onClicked: { confirm.devId = modelData.id; confirm.name = modelData.name; confirm.open() } }
             }
         }
     }
@@ -85,12 +85,12 @@ PageFrame {
         background: Card {}
         contentItem: ColumnLayout {
             spacing: 14
-            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: "Esquecer " + confirm.name + "?"; color: LinkStyle.text; font.pixelSize: 18; font.weight: Font.Bold }
-            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Para conectar de novo será preciso ler um QR code novo."; color: LinkStyle.muted }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: qsTr("Forget %1?").arg(confirm.name); color: LinkStyle.text; font.pixelSize: 18; font.weight: Font.Bold }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("To connect again you will need to scan a new QR code."); color: LinkStyle.muted }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Btn { text: "Cancelar"; onClicked: confirm.close() }
-                Btn { text: "Esquecer"; primary: true; tint: "#d0443c"; onClicked: { backend.forgetDevice(confirm.devId); confirm.close() } }
+                Btn { text: qsTr("Cancel"); onClicked: confirm.close() }
+                Btn { text: qsTr("Forget"); primary: true; tint: "#d0443c"; onClicked: { backend.forgetDevice(confirm.devId); confirm.close() } }
             }
         }
     }

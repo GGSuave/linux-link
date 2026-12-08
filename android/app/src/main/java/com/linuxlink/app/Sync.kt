@@ -65,7 +65,7 @@ object Sync {
             Transfers.abortAll()
             CastService.stop(a)
             android.os.Handler(a.mainLooper).post {
-                MonitorStream.listener?.invoke(org.json.JSONObject().put("type", "mon_stopped").put("reason", "Conexão com o PC perdida."))
+                MonitorStream.listener?.invoke(org.json.JSONObject().put("type", "mon_stopped").put("reason", a.getString(R.string.connection_lost)))
             }
         }
         LinkClient.handlers["clipboard"] = { o -> ClipSync.setTextFromPc(a, o.optString("text")) }
@@ -73,12 +73,12 @@ object Sync {
         for (type in listOf("mon_ready", "mon_stopped"))
             LinkClient.handlers[type] = { o -> MonitorStream.listener?.invoke(o) }
         LinkClient.handlers["cast_request"] = {
-            openFromPc(a, CastRequestActivity::class.java, "Toque para mostrar a tela no PC")
+            openFromPc(a, CastRequestActivity::class.java, a.getString(R.string.tap_to_show))
         }
         LinkClient.handlers["cast_end"] = { CastService.stop(a) }
         LinkClient.handlers["cast_input"] = { o -> ControlService.instance?.handle(o) }
         LinkClient.handlers["mon_open"] = {
-            openFromPc(a, MonitorActivity::class.java, "Toque para usar como segunda tela")
+            openFromPc(a, MonitorActivity::class.java, a.getString(R.string.tap_to_monitor))
         }
         PhoneData.handlers(a)
     }
@@ -92,14 +92,14 @@ object Sync {
         if (Settings.canDrawOverlays(a) || MainActivity.visible) { a.startActivity(intent); return }
         val nm = a.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) {
-            LinkClient.send("unavailable", "message" to "Abra o LinuxLink no aparelho e ative “Abrir pelo PC”")
+            LinkClient.send("unavailable", "message" to a.getString(R.string.enable_overlay))
             return
         }
-        nm.createNotificationChannel(NotificationChannel("pc", "Pedidos do PC", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel("pc", a.getString(R.string.pc_requests), NotificationManager.IMPORTANCE_HIGH))
         val tap = PendingIntent.getActivity(a, screen.name.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
         nm.notify(3, NotificationCompat.Builder(a, "pc").setSmallIcon(R.drawable.ic_stat).setContentTitle(title)
             .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
-        LinkClient.send("unavailable", "message" to "Toque na notificação no aparelho")
+        LinkClient.send("unavailable", "message" to a.getString(R.string.tap_notification))
     }
 
     private fun sendBattery(i: Intent) {

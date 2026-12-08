@@ -42,7 +42,7 @@
         </activity>
 
         <activity android:name=".ShareActivity" android:exported="true"
-            android:label="Enviar para o PC" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:label="@string/share_label" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -71,7 +71,7 @@
 
         <service android:name=".CastService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
 
-        <service android:name=".ControlService" android:exported="true" android:label="LinuxLink (controle pelo PC)"
+        <service android:name=".ControlService" android:exported="true" android:label="@string/control_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>

@@ -5,7 +5,7 @@ import QtQuick.Layouts
 
 PageFrame {
     id: root
-    title: "Mensagens"
+    title: qsTr("Messages")
     property string uid: ""
     property string dev: ""       // aparelho da conversa aberta
     property string address: ""
@@ -26,8 +26,8 @@ PageFrame {
     }
 
     actions: [
-        Btn { text: "Nova"; onClicked: { root.reset(); number.forceActiveFocus() } },
-        Btn { text: "Atualizar"; onClicked: backend.requestThreads() }
+        Btn { text: qsTr("New"); onClicked: { root.reset(); number.forceActiveFocus() } },
+        Btn { text: qsTr("Refresh"); onClicked: backend.requestThreads() }
     ]
 
     RowLayout {
@@ -59,16 +59,16 @@ PageFrame {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 8
             RowLayout {
                 Text { visible: root.uid !== ""; text: root.who; textFormat: Text.PlainText; color: LinkStyle.text; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
-                TextField { id: number; visible: root.uid === ""; placeholderText: "Número do destinatário"; Layout.fillWidth: true
+                TextField { id: number; visible: root.uid === ""; placeholderText: qsTr("Recipient's number"); Layout.fillWidth: true
                     color: LinkStyle.text; placeholderTextColor: LinkStyle.muted; implicitHeight: 38; leftPadding: 14
                     background: Rectangle { radius: 19; color: LinkStyle.card; border.color: number.activeFocus ? LinkStyle.accent : LinkStyle.line }
                     onTextEdited: root.address = text }
-                Btn { text: "Ligar"; enabled: root.address !== "" && root.sender !== ""; onClicked: backend.dial(root.sender, root.address) }
+                Btn { text: qsTr("Call"); enabled: root.address !== "" && root.sender !== ""; onClicked: backend.dial(root.sender, root.address) }
             }
             Flow {
                 Layout.fillWidth: true; spacing: 8
                 visible: root.uid === "" && root.targets.length > 1
-                Text { text: "Enviar por:"; color: LinkStyle.muted; height: 32; verticalAlignment: Text.AlignVCenter }
+                Text { text: qsTr("Send via:"); color: LinkStyle.muted; height: 32; verticalAlignment: Text.AlignVCenter }
                 Repeater {
                     model: root.targets
                     delegate: Chip { required property var modelData; text: modelData.name; selected: root.sender === modelData.id; onClicked: root.newDev = modelData.id }
@@ -93,11 +93,11 @@ PageFrame {
                 }
             }
             RowLayout {
-                TextField { id: input; Layout.fillWidth: true; placeholderText: "Escreva um SMS…"; color: LinkStyle.text; placeholderTextColor: LinkStyle.muted
+                TextField { id: input; Layout.fillWidth: true; placeholderText: qsTr("Write an SMS…"); color: LinkStyle.text; placeholderTextColor: LinkStyle.muted
                     implicitHeight: 40; leftPadding: 16
                     background: Rectangle { radius: 20; color: LinkStyle.card; border.color: input.activeFocus ? LinkStyle.accent : LinkStyle.line }
                     onAccepted: root.sendNow() }
-                Btn { text: "Enviar"; primary: true; enabled: root.address !== "" && input.text !== "" && root.sender !== ""; onClicked: root.sendNow() }
+                Btn { text: qsTr("Send"); primary: true; enabled: root.address !== "" && input.text !== "" && root.sender !== ""; onClicked: root.sendNow() }
             }
         }
     }

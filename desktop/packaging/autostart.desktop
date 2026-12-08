@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=LinuxLink
-Comment=Conecte seu celular Android ao Linux
+Comment=Connect your Android phone to Linux
+Comment[pt]=Conecte seu celular Android ao Linux
+Comment[es]=Conecta tu teléfono Android a Linux
 Exec=linuxlink --minimized
 Icon=linuxlink
 Terminal=false

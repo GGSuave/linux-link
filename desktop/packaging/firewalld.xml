@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <service>
   <short>LinuxLink</short>
-  <description>Conexão dos aparelhos Android pareados.</description>
+  <description>Connections from paired Android devices.</description>
   <port protocol="tcp" port="48484"/>
 </service>

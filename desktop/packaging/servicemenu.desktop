@@ -5,6 +5,8 @@ Actions=enviar;
 X-KDE-Priority=TopLevel
 
 [Desktop Action enviar]
-Name=Enviar para o celular
+Name=Send to phone
+Name[pt]=Enviar para o celular
+Name[es]=Enviar al teléfono
 Icon=linuxlink
 Exec=linuxlink --send %F

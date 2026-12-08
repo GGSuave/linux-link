@@ -23,15 +23,15 @@ class ShareActivity : Activity() {
         val app = applicationContext
         fun toast(t: String) = Toast.makeText(app, t, Toast.LENGTH_SHORT).show()
         when {
-            !p.paired -> toast("Pareie com o PC primeiro")
-            !p.enabled -> toast("O LinuxLink está desligado")
-            uris.isNotEmpty() -> { uris.forEach { Transfers.sendUri(this, it) }; toast("Enviando ao PC…") }
+            !p.paired -> toast(getString(R.string.pair_first))
+            !p.enabled -> toast(getString(R.string.app_off))
+            uris.isNotEmpty() -> { uris.forEach { Transfers.sendUri(this, it) }; toast(getString(R.string.sending_to_pc)) }
             // o app pode ter acabado de abrir: espera a conexão antes de desistir
             !text.isNullOrEmpty() -> thread {
                 var wait = 0
                 while (!LinkClient.connected && wait++ < 60) Thread.sleep(100)
                 val ok = LinkClient.send("clipboard", "text" to text)
-                Handler(Looper.getMainLooper()).post { toast(if (ok) "Enviado para o PC" else "PC não conectado") }
+                Handler(Looper.getMainLooper()).post { toast(app.getString(if (ok) R.string.sent_to_pc else R.string.pc_not_connected)) }
             }
         }
         finish()
