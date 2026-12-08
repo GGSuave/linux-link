@@ -1,0 +1,223 @@
+package com.linuxlink.app
+
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import okhttp3.*
+import okio.ByteString
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+
+/** Conexão WSS com o desktop. TLS com certificado fixado pelo SHA-256 recebido no QR. */
+object LinkClient {
+    var state by mutableStateOf("Desconectado")
+    var connected by mutableStateOf(false)
+    var pcName by mutableStateOf("")
+    /** Motivo da última falha, mantido visível enquanto as novas tentativas acontecem. */
+    var problem by mutableStateOf("")
+
+    private lateinit var app: Context
+    private lateinit var prefs: Prefs
+    private val main = Handler(Looper.getMainLooper())
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    /** Cada start/stop muda a geração: threads e sockets antigos são ignorados. */
+    @Volatile private var generation = 0
+    @Volatile private var ws: WebSocket? = null
+    val handlers = mutableMapOf<String, (JSONObject) -> Unit>()
+    val onLinkedListeners = mutableListOf<() -> Unit>()
+    /** Executados na própria thread da conexão, para manter a ordem com os blocos binários. */
+    val rawHandlers = java.util.concurrent.ConcurrentHashMap<String, (JSONObject) -> Unit>()
+    @Volatile var onBytes: ((ByteString) -> Unit)? = null
+    @Volatile var onDrop: (() -> Unit)? = null
+    var onStateChange: (() -> Unit)? = null
+    @Volatile private var failures = 0
+    /** Endereço que responde pelo cabo (túnel "adb reverse" criado pelo PC). */
+    private const val USB = "127.0.0.1"
+    @Volatile var usb = false
+        private set
+
+    fun init(c: Context) {
+        if (::app.isInitialized) return
+        app = c.applicationContext
+        prefs = Prefs(app)
+        pcName = prefs.pcName
+    }
+
+    fun parsePairingUri(uri: String): Boolean {
+        if (!uri.startsWith("linuxlink://pair?")) return false
+        val q = uri.substringAfter('?').split('&').associate {
+            it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+        }
+        val hosts = q["h"]?.split(',')?.filter { it.isNotBlank() } ?: return false
+        val fp = q["f"] ?: return false
+        val tok = q["t"] ?: return false
+        prefs.hosts = hosts; prefs.port = q["p"]?.toIntOrNull() ?: 48484
+        prefs.fingerprint = fp.lowercase(); prefs.pendingToken = tok; prefs.secret = ""
+        prefs.pcName = q["n"] ?: ""; pcName = prefs.pcName; problem = ""
+        restart()
+        return true
+    }
+
+    fun unpair() {
+        stop(); prefs.clear(); pcName = ""; problem = ""; state = "Desconectado"
+    }
+
+    @Synchronized fun start() {
+        if (running || !prefs.paired || !prefs.enabled) return
+        running = true
+        val gen = ++generation
+        thread = Thread({ loop(gen) }, "link-client").also { it.isDaemon = true; it.start() }
+    }
+
+    @Synchronized fun stop() {
+        running = false
+        generation++
+        ws?.cancel(); ws = null
+        thread?.interrupt(); thread = null
+        setState("Desconectado", false)
+    }
+
+    fun restart() { stop(); start() }
+
+    /** Chamado pela descoberta mDNS: promove o IP encontrado e reconecta se estiver offline. */
+    fun onDiscovered(host: String, port: Int) {
+        if (!::prefs.isInitialized || !prefs.paired) return
+        val same = prefs.hosts.firstOrNull() == host && prefs.port == port
+        if (!same) { prefs.hosts = (listOf(host) + prefs.hosts.filter { it != host }).take(4); prefs.port = port }
+        if (running && prefs.pendingToken.isNotEmpty()) return // não interrompe um pareamento em andamento
+        if (!connected && running && !same) restart() else if (!running) start()
+    }
+
+    fun send(o: JSONObject): Boolean = connected && ws?.send(o.toString()) ?: false
+    fun sendBinary(b: ByteString): Boolean = connected && ws?.send(b) ?: false
+    fun queueSize(): Long = ws?.queueSize() ?: 0L
+    fun send(type: String, vararg kv: Pair<String, Any?>): Boolean =
+        send(JSONObject().put("type", type).also { j -> kv.forEach { j.put(it.first, it.second) } })
+
+    private fun setState(s: String, c: Boolean) { if (c) { connected = true; failures = 0 } else connected = false
+        main.post { state = s; if (c) problem = ""; onStateChange?.invoke() } }
+
+    /** Nome que o dono deu ao aparelho (Configurações › Sobre); sem ele, marca e modelo. */
+    private fun deviceName(): String =
+        android.provider.Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() }
+            ?: "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
+
+    private fun explain(t: Throwable): String = when {
+        t is java.net.SocketTimeoutException ->
+            "O PC não respondeu. Normalmente é o firewall do PC bloqueando a porta ${prefs.port}, ou os dois estão em redes diferentes."
+        t is java.net.ConnectException -> "Conexão recusada. Confira se o LinuxLink está aberto no PC."
+        t is javax.net.ssl.SSLException -> "O certificado do PC não confere. Pareie novamente."
+        else -> "Falha na conexão: ${t.message ?: t.javaClass.simpleName}"
+    }
+
+    private fun client(): OkHttpClient {
+        val fp = prefs.fingerprint
+        val tm = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, t: String) {}
+            override fun checkServerTrusted(chain: Array<X509Certificate>, t: String) {
+                val h = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
+                if (h != fp) throw CertificateException("Certificado do PC não confere com o pareamento")
+            }
+            override fun getAcceptedIssuers() = arrayOf<X509Certificate>()
+        }
+        val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), SecureRandom()) }
+        return OkHttpClient.Builder()
+            .sslSocketFactory(ctx.socketFactory, tm)
+            .hostnameVerifier { _, _ -> true }
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .pingInterval(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun loop(gen: Int) {
+        var backoff = 1000L
+        fun alive() = running && gen == generation
+        while (alive()) {
+            val http = client()
+            // tenta o cabo primeiro; sem túnel a recusa é imediata e segue para o Wi-Fi
+            for (host in listOf(USB) + prefs.hosts.filter { it != USB }) {
+                if (!alive()) break
+                setState("Conectando a $host…", false)
+                var everOpened = false
+                var sentToken = false
+                var rejected = false
+                val closed = CountDownLatch(1)
+                val l = object : WebSocketListener() {
+                    override fun onOpen(w: WebSocket, r: Response) {
+                        if (!alive()) { w.cancel(); return }
+                        everOpened = true
+                        val hello = JSONObject().put("type", "hello").put("id", prefs.deviceId)
+                            .put("name", deviceName()).put("model", Build.MODEL ?: "")
+                        if (prefs.pendingToken.isNotEmpty()) { hello.put("token", prefs.pendingToken); sentToken = true }
+                        else hello.put("secret", prefs.secret)
+                        w.send(hello.toString())
+                    }
+                    override fun onMessage(w: WebSocket, text: String) {
+                        if (!alive()) return
+                        val o = try { JSONObject(text) } catch (e: Exception) { return }
+                        when (o.optString("type")) {
+                            "paired" -> {
+                                prefs.secret = o.getString("secret"); prefs.pendingToken = ""
+                                prefs.pcName = o.optString("name"); main.post { pcName = prefs.pcName }
+                                usb = host == USB; setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                            }
+                            "welcome" -> {
+                                prefs.pcName = o.optString("name", prefs.pcName); main.post { pcName = prefs.pcName }
+                                usb = host == USB; setState(if (usb) "Conectado por USB" else "Conectado", true); onLinked()
+                            }
+                            "use_usb" -> if (!usb) main.post { restart() }
+                            "error" -> if (sentToken && prefs.secret.isNotEmpty()) {
+                                prefs.pendingToken = ""; w.close(1000, null) // já pareado: tenta de novo com o segredo
+                            } else if (sentToken) {
+                                running = false; prefs.pendingToken = ""
+                                setState("Pareamento recusado", false)
+                                main.post { problem = "O QR code expirou. Gere um novo no PC." }
+                            } else {
+                                // não desiste: pode ser passageiro (ex.: o PC restaurando a configuração)
+                                rejected = true
+                                main.post { problem = "O PC não reconhece este celular. Se continuar, pareie novamente." }
+                                w.close(1000, null)
+                            }
+                            "unpaired" -> main.post { unpair() }
+                            "file_start", "file_end" -> rawHandlers[o.optString("type")]?.invoke(o)
+                            else -> handlers[o.optString("type")]?.let { h -> main.post { h(o) } }
+                        }
+                    }
+                    override fun onMessage(w: WebSocket, bytes: ByteString) { if (alive()) onBytes?.invoke(bytes) }
+                    override fun onClosed(w: WebSocket, code: Int, reason: String) { closed.countDown() }
+                    override fun onFailure(w: WebSocket, t: Throwable, r: Response?) {
+                        // um tropeço isolado não vira aviso: só falhas repetidas
+                        if (alive() && host != USB && ++failures >= 3) { val why = explain(t); main.post { problem = why } }
+                        closed.countDown()
+                    }
+                }
+                val socket = http.newWebSocket(Request.Builder().url("https://$host:${prefs.port}/").build(), l)
+                if (!alive()) { socket.cancel(); return }
+                ws = socket
+                try { closed.await() } catch (e: InterruptedException) { return }
+                if (!alive()) return
+                ws = null
+                onDrop?.invoke()
+                setState("Desconectado", false)
+                if (everOpened) { backoff = if (rejected) 30000L else 1000L; break }
+            }
+            if (!alive()) return
+            try { Thread.sleep(backoff) } catch (e: InterruptedException) { return }
+            backoff = (backoff * 2).coerceAtMost(15000L)
+        }
+    }
+
+    private fun onLinked() { main.post { onLinkedListeners.forEach { it() } } }
+}

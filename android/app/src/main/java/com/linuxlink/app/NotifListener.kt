@@ -1,0 +1,51 @@
+package com.linuxlink.app
+
+import android.app.Notification
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import org.json.JSONObject
+
+class NotifListener : NotificationListenerService() {
+    private val replies = HashMap<String, Notification.Action>()
+
+    override fun onListenerConnected() {
+        Sync.ensure(this)
+        LinkClient.handlers["notif_dismiss"] = { o -> cancelNotification(o.optString("key")) }
+        LinkClient.handlers["notif_reply"] = { o -> reply(o.optString("key"), o.optString("text")) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName || sbn.isOngoing) return
+        val n = sbn.notification
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val ex = n.extras
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+        val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+        if (title.isEmpty() && text.isEmpty()) return
+        val app = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() }
+                  catch (e: Exception) { sbn.packageName }
+        val action = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+        if (action != null) replies[sbn.key] = action else replies.remove(sbn.key)
+        LinkClient.send(JSONObject().put("type", "notif").put("action", "post").put("key", sbn.key)
+            .put("app", app).put("pkg", sbn.packageName).put("title", title).put("text", text)
+            .put("replyable", action != null))
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        replies.remove(sbn.key)
+        LinkClient.send(JSONObject().put("type", "notif").put("action", "remove").put("key", sbn.key))
+    }
+
+    private fun reply(key: String, text: String) {
+        val a = replies[key] ?: return
+        val inputs = a.remoteInputs ?: return
+        val intent = Intent()
+        val b = Bundle()
+        inputs.forEach { b.putCharSequence(it.resultKey, text) }
+        RemoteInput.addResultsToIntent(inputs, intent, b)
+        try { a.actionIntent.send(this, 0, intent) } catch (e: Exception) { }
+    }
+}

@@ -1,0 +1,135 @@
+package com.linuxlink.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.widget.Toast
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Arquivos nos dois sentidos: file_start, blocos binários [tid|dados], file_end. */
+object Transfers {
+    private const val CHUNK = 256 * 1024
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val nextTid = AtomicInteger(1)
+
+    private class Incoming(val name: String, val size: Long, val out: OutputStream, val done: (Boolean) -> Unit) {
+        var got = 0L
+    }
+    private val incoming = ConcurrentHashMap<Int, Incoming>()
+
+    private fun toast(c: Context, t: String) { main.post { Toast.makeText(c, t, Toast.LENGTH_SHORT).show() } }
+
+    fun start(c: Context, o: JSONObject) {
+        val tid = o.optInt("tid")
+        val name = File(o.optString("name", "arquivo")).name.trimStart('.').ifEmpty { "arquivo" }
+        val mime = o.optString("mime", "application/octet-stream")
+        val size = o.optLong("size")
+        try {
+            incoming[tid] = if (o.optString("purpose") == "clipboard") {
+                val f = File(File(c.cacheDir, "clip").apply { mkdirs() }, "clipboard.png")
+                Incoming(name, size, f.outputStream()) { ok -> if (ok) main.post { ClipSync.setImageFromPc(c, f) } }
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LinuxLink")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+                Incoming(name, size, c.contentResolver.openOutputStream(uri)!!) { ok ->
+                    if (ok) {
+                        c.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                        toast(c, "Recebido em Downloads/LinuxLink: $name")
+                    } else c.contentResolver.delete(uri, null, null)
+                }
+            } else {
+                val f = File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
+                Incoming(name, size, f.outputStream()) { ok -> if (ok) toast(c, "Recebido: ${f.path}") else f.delete() }
+            }
+        } catch (e: Exception) { toast(c, "Não consegui salvar $name") }
+    }
+
+    fun chunk(b: ByteString) {
+        if (b.size < 4) return
+        val tid = ByteBuffer.wrap(b.substring(0, 4).toByteArray()).int
+        if (tid == 0) { MonitorStream.push(b.substring(4).toByteArray()); return }
+        val t = incoming[tid] ?: return
+        try { val d = b.substring(4).toByteArray(); t.out.write(d); t.got += d.size }
+        catch (e: Exception) { incoming.remove(tid); finish(t, false) }
+    }
+
+    fun end(c: Context, o: JSONObject) {
+        val t = incoming.remove(o.optInt("tid")) ?: return
+        finish(t, t.got == t.size)
+    }
+
+    fun abortAll() { incoming.keys.toList().forEach { k -> incoming.remove(k)?.let { finish(it, false) } } }
+
+    private fun finish(t: Incoming, ok: Boolean) {
+        try { t.out.close(); t.done(ok) } catch (e: Exception) {}
+    }
+
+    /** Abre o conteúdo já na thread chamadora (a permissão do Compartilhar vale só enquanto a tela existe). */
+    fun sendUri(c: Context, uri: Uri, purpose: String = "file") {
+        val app = c.applicationContext
+        try {
+            var name = uri.lastPathSegment ?: "arquivo"
+            var size = -1L
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) {
+                    it.getString(0)?.let { n -> name = n }
+                    if (!it.isNull(1)) size = it.getLong(1)
+                }
+            }
+            if (size < 0) size = app.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1
+            val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
+            if (size < 0) { toast(app, "Não consegui descobrir o tamanho de $name"); return }
+            val stream = app.contentResolver.openInputStream(uri) ?: return
+            push(app, name, mime, purpose, size, stream)
+        } catch (e: Exception) { toast(app, "Não consegui ler o arquivo") }
+    }
+
+    fun sendBytes(c: Context, name: String, mime: String, purpose: String, data: ByteArray) =
+        push(c.applicationContext, name, mime, purpose, data.size.toLong(), ByteArrayInputStream(data))
+
+    private fun push(c: Context, name: String, mime: String, purpose: String, size: Long, stream: InputStream) {
+        io.execute {
+            stream.use { input ->
+                var wait = 0
+                while (!LinkClient.connected && wait++ < 60) Thread.sleep(100)
+                val tid = nextTid.getAndIncrement()
+                var ok = LinkClient.send("file_start", "tid" to tid, "name" to name, "mime" to mime,
+                    "purpose" to purpose, "size" to size)
+                val buf = ByteArray(CHUNK + 4)
+                ByteBuffer.wrap(buf).putInt(tid)
+                try {
+                    while (ok) {
+                        val n = input.read(buf, 4, CHUNK)
+                        if (n < 0) break
+                        while (LinkClient.connected && LinkClient.queueSize() > 4L * 1024 * 1024) Thread.sleep(10)
+                        ok = LinkClient.sendBinary(buf.toByteString(0, n + 4))
+                    }
+                } catch (e: Exception) { ok = false }
+                if (ok) ok = LinkClient.send("file_end", "tid" to tid)
+                if (purpose == "file") toast(c, if (ok) "Enviado: $name" else "Falha ao enviar $name")
+            }
+        }
+    }
+}

@@ -1,0 +1,105 @@
+package com.linuxlink.app
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Path
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONObject
+
+/**
+ * Liga e desliga o serviço de Acessibilidade sozinho, para ele existir só durante o espelhamento
+ * (apps de banco costumam reclamar quando há um ligado). Exige WRITE_SECURE_SETTINGS, dada por adb.
+ */
+object ControlAccess {
+    private fun component(c: Context) = ComponentName(c, ControlService::class.java)
+
+    fun canToggle(c: Context) =
+        c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    private fun list(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?.split(':')?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun enabled(c: Context) = list(c).any { ComponentName.unflattenFromString(it) == component(c) }
+
+    fun set(c: Context, on: Boolean) {
+        if (!canToggle(c) || enabled(c) == on) return
+        // preserva os outros serviços de acessibilidade que o dono usa
+        val others = list(c).filter { ComponentName.unflattenFromString(it) != component(c) }
+        val value = if (on) others + component(c).flattenToString() else others
+        try {
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, value.joinToString(":"))
+            if (on) Settings.Secure.putString(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
+        } catch (e: SecurityException) {}
+    }
+}
+
+/** Executa no celular os cliques e teclas vindos do PC. */
+class ControlService : AccessibilityService() {
+    override fun onServiceConnected() { instance = this; CastService.running?.announce() }
+    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    fun handle(o: JSONObject) {
+        if (CastService.running == null) return   // controle só vale com o espelhamento ativo
+        when (o.optString("k")) {
+            "gesture" -> gesture(o)
+            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            "text" -> edit(o.optString("text"), false)
+            "backspace" -> edit("", true)
+            "enter" -> if (Build.VERSION.SDK_INT >= 30)
+                focused()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }
+    }
+
+    private fun gesture(o: JSONObject) {
+        val pts = o.optJSONArray("p") ?: return
+        if (pts.length() == 0) return
+        val m = DisplayMetrics()
+        @Suppress("DEPRECATION") getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(m)
+        fun at(i: Int) = pts.getJSONArray(i).let {
+            Pair((it.getDouble(0) * (m.widthPixels - 1)).toFloat(), (it.getDouble(1) * (m.heightPixels - 1)).toFloat())
+        }
+        val path = Path()
+        val start = at(0)
+        path.moveTo(start.first, start.second)
+        for (i in 1 until pts.length()) at(i).let { path.lineTo(it.first, it.second) }
+        val ms = o.optLong("ms", 50).coerceIn(40, 3000)
+        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null)
+    }
+
+    private fun focused(): AccessibilityNodeInfo? =
+        rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+
+    private fun edit(insert: String, delete: Boolean) {
+        val n = focused() ?: return
+        // o texto de campos de senha chega mascarado: reescrevê-lo corromperia a senha
+        if (n.isPassword) { LinkClient.send("unavailable", "message" to "Digite senhas direto no celular"); return }
+        val cur = if (n.isShowingHintText) "" else n.text?.toString() ?: ""
+        var a = n.textSelectionStart.takeIf { it in 0..cur.length } ?: cur.length
+        val b = n.textSelectionEnd.takeIf { it in a..cur.length } ?: a
+        if (delete && a == b) { if (a == 0) return; a -= if (a >= 2 && cur[a - 1].isLowSurrogate()) 2 else 1 }
+        val text = cur.substring(0, a) + insert + cur.substring(b)
+        n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        val cursor = a + insert.length
+        n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+        })
+    }
+
+    companion object { @Volatile var instance: ControlService? = null }
+}
