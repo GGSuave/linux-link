@@ -170,54 +170,300 @@ Questions, bugs or ideas: open an [issue](https://github.com/GGSuave/linux-link/
 
 ## Português
 
-Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, no estilo do "Vincular ao Windows". Sem depuração USB, sem modo desenvolvedor e sem conta. É um projeto feito com vibe coding, disponibilizado como está.
+Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, no estilo do "Vincular ao Windows". Sem depuração USB, sem modo desenvolvedor e sem conta.
 
-[Ver capturas de tela](#screenshots).
+> Os dois apps estão em inglês, português e espanhol, conforme o idioma do sistema.
+>
+> É um projeto feito com vibe coding, disponibilizado como está. Leia o código antes de confiar seus dados a ele.
 
-**O que faz:** notificações no PC, SMS e ligações, fotos, envio de arquivos, área de transferência compartilhada, espelhamento com controle, segunda tela com toque e caneta, vários aparelhos pareados.
+### Funções
 
-**Requisitos:** KDE Plasma no Wayland e Android 8.0 ou mais novo, na mesma rede. Testado com um Galaxy S24+ e um PC com CachyOS.
+- Notificações do celular no PC: responder, dispensar, silenciar por app
+- SMS: ler e enviar; ligações: atender, recusar, discar
+- Fotos: ver e baixar
+- Envio de arquivos nos dois sentidos, inclusive pelo menu de contexto do gerenciador de arquivos
+- Área de transferência automática, com texto e imagens
+- Espelhamento da tela com controle por mouse e teclado
+- Celular ou tablet como segunda tela, com toque e caneta
+- Vários aparelhos pareados ao mesmo tempo
 
-**Instalação no PC:** instale as dependências e siga os comandos de [Install on the PC](#install-on-the-pc).
+### Capturas de tela
 
-**Instalação no Android:**
+#### Segunda tela
 
-1. Baixe o `LinuxLink.apk` na [página de releases](https://github.com/GGSuave/linux-link/releases) e abra o arquivo.
+O celular funcionando como monitor extra. Aqui ele mostra as configurações de tela do KDE, onde aparece como uma saída virtual ao lado dos dois monitores físicos.
+
+<p>
+  <img src="docs/screenshots/second-screen.jpg" alt="Celular na frente de um monitor, funcionando como segunda tela" width="800">
+</p>
+
+#### Início
+
+No PC: aparelhos pareados, tipo de conexão, bateria e atalhos. No celular: estado da conexão e as ações principais.
+
+<p>
+  <img src="docs/screenshots/pc-home.png" alt="Tela inicial do app no PC com um celular conectado" width="600">
+  <img src="docs/screenshots/android-home.png" alt="App Android conectado ao PC" width="220">
+</p>
+
+#### Notificações
+
+As notificações do celular aparecem no PC, onde dá para dispensar ou silenciar um app.
+
+<p>
+  <img src="docs/screenshots/notifications.png" alt="Aba de notificações com um aviso do celular" width="600">
+</p>
+
+#### Envio de arquivos
+
+Arraste arquivos para a janela, ou clique com o botão direito num arquivo e escolha “Enviar para o celular”.
+
+<p>
+  <img src="docs/screenshots/files.png" alt="Aba de arquivos depois de um envio" width="600">
+  <img src="docs/screenshots/context-menu.png" alt="Menu de contexto com a opção Enviar para o celular" width="220">
+</p>
+
+#### Espelhamento
+
+A tela do celular numa janela do PC, controlada com mouse e teclado.
+
+<p>
+  <img src="docs/screenshots/mirroring.png" alt="Tela do celular espelhada numa janela do PC" width="300">
+</p>
+
+### Requisitos
+
+- **PC:** Linux com KDE Plasma 6 no Wayland
+- **Aparelho:** Android 8.0 ou mais novo
+- Os dois na mesma rede local
+
+Testado com um Galaxy S24+ e um PC com CachyOS. Os pacotes de Debian, Ubuntu e Fedora são verificados automaticamente, mas ainda não foram usados num desktop de verdade.
+
+### Instalação no PC
+
+Baixe o pacote da sua distribuição na [página de releases](https://github.com/GGSuave/linux-link/releases):
+
+| Distribuição | Comando |
+|---|---|
+| Debian 13 | `sudo apt install ./linuxlink_*_debian13.deb` |
+| Ubuntu / Kubuntu 26.04 | `sudo apt install ./linuxlink_*_ubuntu2604.deb` |
+| Fedora KDE | `sudo dnf install ./linuxlink-*.rpm` |
+| Arch / CachyOS | `sudo pacman -U ./linuxlink-*.pkg.tar.zst` |
+
+O LinuxLink passa a iniciar junto com o sistema; para abrir agora, use o menu de aplicativos. Depois:
+
+- Ative a descoberta na rede: `sudo systemctl enable --now avahi-daemon`
+- Com `firewalld`: `sudo firewall-cmd --permanent --add-service=linuxlink && sudo firewall-cmd --reload`
+- Com `ufw` (ajuste a sub-rede): `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- Opcional, para toque e caneta na segunda tela: `sudo cp /usr/share/linuxlink/60-linuxlink-uinput.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`. Isso permite que qualquer programa da sua sessão simule entrada.
+- No Fedora, o espelhamento precisa do FFmpeg completo do [RPM Fusion](https://rpmfusion.org/).
+
+**Compilar do código** (nomes de pacotes de distros baseadas em Arch):
+
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia qt6-tools kguiaddons gstreamer gst-plugins-base-libs
+    sudo pacman -S --needed openssl avahi libkscreen xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-bad-libs gst-libav
+
+    git clone https://github.com/GGSuave/linux-link.git
+    cd linux-link
+    cmake -S desktop -B desktop/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build desktop/build
+    desktop/install.sh            # desfazer: desktop/install.sh --uninstall
+
+Opcionais: `gst-plugins-ugly` (segunda tela sem placa NVIDIA) e `android-tools` (conexão por cabo, só para quem já usa depuração USB).
+
+### Instalação no Android
+
+1. Baixe o `LinuxLink.apk` na [página de releases](https://github.com/GGSuave/linux-link/releases) e abra o arquivo. Permita instalar dessa fonte, se o Android pedir.
 2. No PC, clique em **Adicionar aparelho**.
 3. No app, toque em **Ler QR code do PC**.
-4. Ative o que quiser em **Para ativar**. Se o Android bloquear: **Configurações › Apps › LinuxLink › ⋮ › Permitir configurações restritas**.
+4. Ative o que quiser em **Para ativar**.
 
-**Privacidade:** o app só conversa com o PC pareado, por conexão criptografada. Não há servidores externos nem telemetria. O PC pareado tem acesso amplo ao aparelho, então pareie só computadores de confiança.
+Se o Android bloquear alguma permissão: **Configurações › Apps › LinuxLink › ⋮ › Permitir configurações restritas**.
 
-**Limites:** SMS, ligações e segunda tela funcionam com um aparelho por vez; SMS não inclui MMS nem RCS.
+### Permissões e privacidade
 
-**Contato:** abra uma [issue](https://github.com/GGSuave/linux-link/issues) ou me chame no Discord: `ggsuave`.
+O app só conversa com o PC pareado, por conexão criptografada (TLS com o certificado fixado pelo QR code). Não há servidores externos nem telemetria.
+
+| Permissão | Para quê |
+|---|---|
+| Acesso às notificações | mostrar as notificações no PC e ficar conectado em segundo plano |
+| SMS e contatos | ler e enviar SMS pelo PC |
+| Telefone e registro de chamadas | cuidar das ligações pelo PC |
+| Fotos | ver suas fotos no PC |
+| Câmera | ler o QR code de pareamento |
+| Acessibilidade | controlar o aparelho no espelhamento e enviar o que você copia |
+| Sobrepor a outros apps | abrir o espelhamento ou a segunda tela a partir do PC |
+
+O PC pareado tem acesso amplo ao aparelho: pareie só computadores de confiança. Os dados de pareamento ficam em `~/.config/linuxlink/`.
+
+### Limites conhecidos
+
+- SMS, ligações e segunda tela funcionam com um aparelho por vez.
+- SMS não inclui MMS nem RCS.
+- O Android não deixa apps lerem a área de transferência em segundo plano. O LinuxLink usa a Acessibilidade para perceber a cópia (um botão "Copiar" ou um aviso de "copiado", em português, inglês ou espanhol), então alguns apps podem escapar. Abrir o LinuxLink envia o que estiver copiado.
+
+### Compilar o app Android
+
+Precisa de JDK 17 ou 21 e do Android SDK (`platforms;android-35`, `build-tools;35.0.0`), com `ANDROID_HOME` definido.
+
+    cd android && ./gradlew assembleRelease
+
+Sem uma chave sua, o APK é assinado com a chave de depuração. Para usar a sua, crie `~/.android/linuxlink-signing.properties` com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`.
+
+### Contato e licença
+
+Dúvidas, bugs ou ideias: abra uma [issue](https://github.com/GGSuave/linux-link/issues) ou me chame no Discord: `ggsuave`.
+
+Licença [MIT](LICENSE).
 
 ---
 
 ## Español
 
-Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red local, al estilo de "Enlace Móvil" de Windows. Sin depuración USB, sin modo desarrollador y sin cuenta. Es un proyecto hecho con vibe coding y se ofrece tal cual.
+Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red local, al estilo de "Enlace Móvil" de Windows. Sin depuración USB, sin modo desarrollador y sin cuenta.
 
-> Las aplicaciones están en inglés, portugués y español, según el idioma del sistema.
+> Las dos aplicaciones están en inglés, portugués y español, según el idioma del sistema.
+>
+> Es un proyecto hecho con vibe coding y se ofrece tal cual. Lee el código antes de confiarle tus datos.
 
-[Ver capturas de pantalla](#screenshots) (interfaz en portugués).
+### Funciones
 
-**Funciones:** notificaciones en el PC, SMS y llamadas, fotos, envío de archivos, portapapeles compartido, duplicación de pantalla con control, segunda pantalla con tacto y lápiz, varios dispositivos vinculados.
+- Notificaciones del teléfono en el PC: responder, descartar, silenciar por app
+- SMS: leer y enviar; llamadas: contestar, rechazar, marcar
+- Fotos: ver y descargar
+- Envío de archivos en ambos sentidos, también desde el menú contextual del gestor de archivos
+- Portapapeles automático, con texto e imágenes
+- Duplicación de pantalla con control por ratón y teclado
+- Teléfono o tableta como segunda pantalla, con tacto y lápiz
+- Varios dispositivos vinculados a la vez
 
-**Requisitos:** KDE Plasma en Wayland y Android 8.0 o superior, en la misma red. Probado con un Galaxy S24+ y un PC con CachyOS.
+### Capturas de pantalla
 
-**Instalación en el PC:** instala las dependencias y sigue los comandos de [Install on the PC](#install-on-the-pc).
+> Las capturas muestran la interfaz en portugués.
 
-**Instalación en Android:**
+#### Segunda pantalla
 
-1. Descarga `LinuxLink.apk` desde la [página de releases](https://github.com/GGSuave/linux-link/releases) y abre el archivo.
+El teléfono funcionando como monitor extra. Aquí muestra los ajustes de pantalla de KDE, donde aparece como una salida virtual junto a los dos monitores físicos.
+
+<p>
+  <img src="docs/screenshots/second-screen.jpg" alt="Teléfono delante de un monitor, funcionando como segunda pantalla" width="800">
+</p>
+
+#### Inicio
+
+En el PC: dispositivos vinculados, tipo de conexión, batería y accesos directos. En el teléfono: estado de la conexión y las acciones principales.
+
+<p>
+  <img src="docs/screenshots/pc-home.png" alt="Inicio de la app del PC con un teléfono conectado" width="600">
+  <img src="docs/screenshots/android-home.png" alt="App Android conectada al PC" width="220">
+</p>
+
+#### Notificaciones
+
+Las notificaciones del teléfono aparecen en el PC, donde puedes descartarlas o silenciar una app.
+
+<p>
+  <img src="docs/screenshots/notifications.png" alt="Sección de notificaciones con un aviso del teléfono" width="600">
+</p>
+
+#### Envío de archivos
+
+Arrastra archivos a la ventana, o haz clic derecho en un archivo y elige “Enviar al teléfono”.
+
+<p>
+  <img src="docs/screenshots/files.png" alt="Sección de archivos tras un envío" width="600">
+  <img src="docs/screenshots/context-menu.png" alt="Menú contextual con la opción de enviar al teléfono" width="220">
+</p>
+
+#### Duplicación de pantalla
+
+La pantalla del teléfono en una ventana del PC, controlada con ratón y teclado.
+
+<p>
+  <img src="docs/screenshots/mirroring.png" alt="Pantalla del teléfono duplicada en una ventana del PC" width="300">
+</p>
+
+### Requisitos
+
+- **PC:** Linux con KDE Plasma 6 en Wayland
+- **Dispositivo:** Android 8.0 o superior
+- Ambos en la misma red local
+
+Probado con un Galaxy S24+ y un PC con CachyOS. Los paquetes de Debian, Ubuntu y Fedora se verifican automáticamente, pero todavía no se han usado en un escritorio real.
+
+### Instalación en el PC
+
+Descarga el paquete de tu distribución desde la [página de releases](https://github.com/GGSuave/linux-link/releases):
+
+| Distribución | Comando |
+|---|---|
+| Debian 13 | `sudo apt install ./linuxlink_*_debian13.deb` |
+| Ubuntu / Kubuntu 26.04 | `sudo apt install ./linuxlink_*_ubuntu2604.deb` |
+| Fedora KDE | `sudo dnf install ./linuxlink-*.rpm` |
+| Arch / CachyOS | `sudo pacman -U ./linuxlink-*.pkg.tar.zst` |
+
+A partir de entonces LinuxLink se inicia con el sistema; para abrirlo ya, usa el menú de aplicaciones. Después:
+
+- Activa el descubrimiento en la red: `sudo systemctl enable --now avahi-daemon`
+- Con `firewalld`: `sudo firewall-cmd --permanent --add-service=linuxlink && sudo firewall-cmd --reload`
+- Con `ufw` (ajusta la subred): `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- Opcional, para tacto y lápiz en la segunda pantalla: `sudo cp /usr/share/linuxlink/60-linuxlink-uinput.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`. Esto permite que cualquier programa de tu sesión simule entrada.
+- En Fedora, la duplicación necesita el FFmpeg completo de [RPM Fusion](https://rpmfusion.org/).
+
+**Compilar desde el código** (nombres de paquetes de distribuciones basadas en Arch):
+
+    sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-websockets qt6-multimedia qt6-tools kguiaddons gstreamer gst-plugins-base-libs
+    sudo pacman -S --needed openssl avahi libkscreen xdg-desktop-portal-kde gst-plugin-pipewire gst-plugins-bad-libs gst-libav
+
+    git clone https://github.com/GGSuave/linux-link.git
+    cd linux-link
+    cmake -S desktop -B desktop/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build desktop/build
+    desktop/install.sh            # para deshacer: desktop/install.sh --uninstall
+
+Opcionales: `gst-plugins-ugly` (segunda pantalla sin tarjeta NVIDIA) y `android-tools` (conexión por cable, solo si ya usas depuración USB).
+
+### Instalación en Android
+
+1. Descarga `LinuxLink.apk` desde la [página de releases](https://github.com/GGSuave/linux-link/releases) y abre el archivo. Permite instalar desde esa fuente si Android lo pide.
 2. En el PC, haz clic en **Añadir dispositivo**.
 3. En la app, toca **Escanear el QR del PC**.
-4. Activa lo que quieras en **Por activar**. Si Android lo bloquea: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
+4. Activa lo que quieras en **Por activar**.
 
-**Privacidad:** la app solo se comunica con el PC vinculado, mediante una conexión cifrada. No hay servidores externos ni telemetría. El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de confianza.
+Si Android bloquea algún permiso: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
 
-**Limitaciones:** SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez; los SMS no incluyen MMS ni RCS.
+### Permisos y privacidad
 
-**Contacto:** abre un [issue](https://github.com/GGSuave/linux-link/issues) o escríbeme por Discord: `ggsuave`.
+La app solo se comunica con el PC vinculado, mediante una conexión cifrada (TLS con el certificado fijado por el código QR). No hay servidores externos ni telemetría.
+
+| Permiso | Para qué |
+|---|---|
+| Acceso a notificaciones | mostrarlas en el PC y seguir conectado en segundo plano |
+| SMS y contactos | leer y enviar SMS desde el PC |
+| Teléfono y registro de llamadas | gestionar llamadas desde el PC |
+| Fotos | ver tus fotos en el PC |
+| Cámara | escanear el código QR de vinculación |
+| Accesibilidad | controlar el dispositivo al duplicar y enviar lo que copias |
+| Mostrar sobre otras apps | abrir la duplicación o la segunda pantalla desde el PC |
+
+El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de confianza. Los datos de vinculación se guardan en `~/.config/linuxlink/`.
+
+### Limitaciones conocidas
+
+- SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez.
+- Los SMS no incluyen MMS ni RCS.
+- Android no permite que las apps lean el portapapeles en segundo plano. LinuxLink usa la Accesibilidad para detectar la copia (un botón "Copiar" o un aviso de "copiado", en español, portugués o inglés), así que algunas apps pueden escaparse. Abrir LinuxLink envía lo que esté copiado.
+
+### Compilar la app Android
+
+Necesita JDK 17 o 21 y el Android SDK (`platforms;android-35`, `build-tools;35.0.0`), con `ANDROID_HOME` definido.
+
+    cd android && ./gradlew assembleRelease
+
+Sin una clave propia, el APK se firma con la clave de depuración. Para usar la tuya, crea `~/.android/linuxlink-signing.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`.
+
+### Contacto y licencia
+
+Dudas, errores o ideas: abre un [issue](https://github.com/GGSuave/linux-link/issues) o escríbeme por Discord: `ggsuave`.
+
+Licencia [MIT](LICENSE).
