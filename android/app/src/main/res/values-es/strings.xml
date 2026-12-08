@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="control_desc">Permite que tu PC vinculado toque la pantalla y escriba durante la duplicación. También detecta cuando copias un texto o una imagen, para enviarlo al PC.</string>
+    <string name="control_desc">Permite que tu PC vinculado toque la pantalla y escriba durante la duplicación, y envía lo que copies en ese tiempo. Se desactiva solo al terminar la duplicación, para que funcionen las apps bancarias.</string>
     <string name="share_label">Enviar al PC</string>
     <string name="control_label">LinuxLink (control desde el PC)</string>
     <string name="tile_unpaired">Sin vincular</string>
@@ -51,8 +51,8 @@
     <string name="perm_alerts_sub">Botón para detener la duplicación y solicitudes del PC</string>
     <string name="perm_overlay">Abrir desde el PC</string>
     <string name="perm_overlay_sub">Abrir la duplicación y la segunda pantalla sin tocar el dispositivo</string>
-    <string name="perm_control">Copiado automático y control</string>
-    <string name="perm_control_sub">Enviar lo que copias y usar el dispositivo desde el PC</string>
+    <string name="perm_control">Control desde el PC</string>
+    <string name="perm_control_sub">Usar el dispositivo con ratón y teclado en esta duplicación</string>
     <string name="perm_photos">Fotos</string>
     <string name="perm_photos_sub">Ver tus fotos en el PC</string>
     <string name="perm_sms">SMS y contactos</string>
@@ -60,15 +60,13 @@
     <string name="perm_calls">Llamadas</string>
     <string name="perm_calls_sub">Contestar, rechazar y llamar desde el PC</string>
     <string name="clipboard">Portapapeles</string>
-    <string name="clipboard_sub">El texto y las imágenes copiadas viajan solos en ambos sentidos. Del dispositivo al PC, se usa la Accesibilidad.</string>
-    <string name="off_after_use">Desactivar el control después de usarlo</string>
-    <string name="off_after_use_sub">Para apps bancarias. El copiado al PC deja de ser automático</string>
+    <string name="clipboard_sub">Lo que copias en el PC llega aquí solo. Para enviar desde el dispositivo, abre LinuxLink (durante la duplicación con control, es automático).</string>
     <string name="add_tile">Añadir botón a los Ajustes rápidos</string>
     <string name="unpair">Desvincular</string>
     <string name="unpair_q">¿Desvincular?</string>
     <string name="unpair_text">Tendrás que escanear un nuevo código QR para volver a conectar.</string>
     <string name="acc_title">Activar la Accesibilidad</string>
-    <string name="acc_steps">1. Toca “Abrir Accesibilidad”, entra en “Aplicaciones instaladas” y activa “LinuxLink (control desde el PC)”.\n\n2. Si Android dice que el ajuste está restringido: toca “Info de la app”, luego ⋮ › “Permitir ajustes restringidos”, y repite el paso 1.\n\nNo hace falta computadora ni depuración.</string>
+    <string name="acc_steps">1. Toca “Abrir Accesibilidad”, entra en “Aplicaciones instaladas” y activa “LinuxLink (control desde el PC)”.\n\n2. Si Android dice que el ajuste está restringido: toca “Info de la app”, luego ⋮ › “Permitir ajustes restringidos”, y repite el paso 1.\n\nNo hace falta computadora ni depuración.\n\nSe desactiva solo al terminar la duplicación, para que funcionen las apps bancarias.</string>
     <string name="acc_open">Abrir Accesibilidad</string>
     <string name="app_info">Info de la app</string>
     <string name="your_pc">Tu PC</string>
@@ -92,4 +90,6 @@
     <string name="enable_overlay">Abre LinuxLink en el dispositivo y activa “Abrir desde el PC”</string>
     <string name="pc_requests">Solicitudes del PC</string>
     <string name="tap_notification">Toca la notificación en el dispositivo</string>
+    <string name="card_picture">Imagen que aparece en el PC</string>
+    <string name="card_picture_remove">Quitar la imagen del PC</string>
 </resources>

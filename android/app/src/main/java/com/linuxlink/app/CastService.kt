@@ -16,6 +16,9 @@ import android.os.*
 import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import okio.ByteString.Companion.toByteString
 import java.nio.ByteBuffer
@@ -83,6 +86,7 @@ class CastService : Service() {
             p.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopSelf() } }, Handler(mainLooper))
             projection = p
             running = this
+            active = true
             ControlAccess.set(this, true)
             encode()
             getSystemService(DisplayManager::class.java).registerDisplayListener(rotation, Handler(mainLooper))
@@ -181,6 +185,7 @@ class CastService : Service() {
     override fun onDestroy() {
         if (running === this) {
             running = null
+            active = false
             getSystemService(DisplayManager::class.java).unregisterDisplayListener(rotation)
         }
         try { display?.release(); codec?.stop(); codec?.release(); surface?.release(); projection?.stop() } catch (e: Exception) {}
@@ -193,6 +198,9 @@ class CastService : Service() {
 
     companion object {
         @Volatile var running: CastService? = null
+        /** O mesmo, observável pela tela. */
+        var active by mutableStateOf(false)
+            private set
         fun stop(c: Context) { c.stopService(Intent(c, CastService::class.java)) }
     }
 }

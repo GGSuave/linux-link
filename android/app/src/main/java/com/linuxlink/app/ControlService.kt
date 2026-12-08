@@ -20,9 +20,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
 
 /**
- * O dono liga o serviço nas telas do próprio Android. Opcionalmente ele é desligado depois do
- * espelhamento (apps de banco costumam reclamar). Quem já tinha dado WRITE_SECURE_SETTINGS
- * continua com o liga/desliga automático.
+ * Apps de banco bloqueiam o aparelho enquanto houver um serviço de acessibilidade como este ligado.
+ * Por isso ele só fica ligado durante o espelhamento: o dono liga nas telas do próprio Android e
+ * ele se desliga sozinho no fim. Quem já tinha dado WRITE_SECURE_SETTINGS continua com o
+ * liga/desliga automático.
  */
 object ControlAccess {
     private fun component(c: Context) = ComponentName(c, ControlService::class.java)
@@ -35,11 +36,9 @@ object ControlAccess {
 
     fun enabled(c: Context) = list(c).any { ComponentName.unflattenFromString(it) == component(c) }
 
-    /** Desligar depois de usar? Desligado, a cópia do aparelho para o PC deixa de ser automática. */
-    fun offAfterUse(c: Context) = Prefs(c).offAfterUse(false)
-
+    /** Fora do espelhamento o serviço não fica ligado. */
     fun release(c: Context) {
-        if (!offAfterUse(c)) return
+        if (CastService.running != null) return
         if (canToggle(c)) set(c, false) else ControlService.instance?.disableSelf()
     }
 
@@ -57,7 +56,11 @@ object ControlAccess {
 
 /** Executa no celular os cliques e teclas vindos do PC. */
 class ControlService : AccessibilityService() {
-    override fun onServiceConnected() { instance = this; CastService.running?.announce() }
+    override fun onServiceConnected() {
+        instance = this
+        // ligado sem espelhamento (inclusive o que sobrou da versão anterior): desliga
+        CastService.running?.announce() ?: disableSelf()
+    }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     /** Percebe uma cópia (toque em "Copiar…" ou aviso de "copiado") e lê a área de transferência. */
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {

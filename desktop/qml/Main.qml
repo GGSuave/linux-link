@@ -6,7 +6,7 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1040; height: 700; minimumWidth: 860; minimumHeight: 560
+    width: 1040; height: 700; minimumWidth: 860; minimumHeight: 600
     visible: false
     title: "LinuxLink"
     color: LinkStyle.bg
@@ -24,11 +24,12 @@ ApplicationWindow {
         anchors.fill: parent; spacing: 0
 
         Rectangle {
-            Layout.fillHeight: true; Layout.preferredWidth: 220
+            Layout.fillHeight: true; Layout.preferredWidth: 240
             color: LinkStyle.side
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 12; spacing: 4
-                Text { text: "LinuxLink"; color: LinkStyle.text; font.pixelSize: 20; font.weight: Font.Bold; Layout.margins: 10; Layout.bottomMargin: 14 }
+                Text { text: "LinuxLink"; color: LinkStyle.text; font.pixelSize: 20; font.weight: Font.Bold; Layout.margins: 10; Layout.topMargin: 6; Layout.bottomMargin: 8 }
+                DevicePanel { Layout.fillWidth: true }
                 Repeater {
                     model: [
                         { t: qsTr("Home"), i: "go-home" }, { t: qsTr("Notifications"), i: "notifications" },
@@ -39,12 +40,12 @@ ApplicationWindow {
                         id: nav
                         required property var modelData
                         required property int index
-                        Layout.fillWidth: true; implicitHeight: 42; leftPadding: 14
+                        Layout.fillWidth: true; implicitHeight: 40; leftPadding: 14
                         text: modelData.t + (index === 1 && backend.notifications.length ? "  " + backend.notifications.length : "")
                         icon.name: modelData.i; icon.color: LinkStyle.text; spacing: 12
                         palette.text: LinkStyle.text
                         font.weight: win.page === index ? Font.DemiBold : Font.Normal
-                        background: Rectangle { radius: 21; color: win.page === nav.index ? LinkStyle.soft : nav.hovered ? LinkStyle.line : "transparent" }
+                        background: Rectangle { radius: 20; color: win.page === nav.index ? LinkStyle.soft : nav.hovered ? LinkStyle.line : "transparent" }
                         onClicked: win.page = index
                     }
                 }

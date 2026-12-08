@@ -132,6 +132,7 @@ private:
     struct Device {
         QString id, name, secret;
         QString model;   // ro.product.model, para reconhecer o aparelho no USB
+        QString wallpaper;   // nome da imagem do cartão em wallpapers/, sem o sufixo
         bool online = false;
         int battery = -1;
         bool charging = false;
@@ -161,6 +162,9 @@ private:
     };
 
     bool ensureCert();
+    QString wallpaperPath(const QString &name, const char *kind) const;
+    void setWallpaper(Device &d, const QByteArray &data);
+    void removeWallpaper(Device &d);
     void loadDevices();
     void saveDevices() const;
     void loadMuted();

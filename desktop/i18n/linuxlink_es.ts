@@ -121,10 +121,18 @@
     </message>
 </context>
 <context>
-    <name>DeviceBar</name>
+    <name>DevicePanel</name>
     <message>
         <source>All devices</source>
         <translation>Todos los dispositivos</translation>
+    </message>
+    <message>
+        <source>%1 of %2 connected</source>
+        <translation>%1 de %2 conectados</translation>
+    </message>
+    <message>
+        <source>Offline</source>
+        <translation>Sin conexión</translation>
     </message>
 </context>
 <context>
@@ -320,7 +328,7 @@
         <translation>Vincular teléfono o tableta</translation>
     </message>
     <message>
-        <source>In the LinuxLink app, tap “Scan the PC's QR code”. Both must be on the same network.</source>
+        <source>In the LinuxLink app, tap “Scan the PC&apos;s QR code”. Both must be on the same network.</source>
         <translation>En la app LinuxLink, toca “Escanear el QR del PC”. Ambos deben estar en la misma red.</translation>
     </message>
     <message>
@@ -355,7 +363,7 @@
         <translation>Actualizar</translation>
     </message>
     <message>
-        <source>Recipient's number</source>
+        <source>Recipient&apos;s number</source>
         <translation>Número del destinatario</translation>
     </message>
     <message>

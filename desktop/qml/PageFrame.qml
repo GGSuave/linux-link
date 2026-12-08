@@ -19,7 +19,6 @@ ColumnLayout {
         Text { text: page.title; color: LinkStyle.text; font.pixelSize: 26; font.weight: Font.Bold; Layout.fillWidth: true }
         RowLayout { id: actionRow; spacing: 8 }
     }
-    DeviceBar { Layout.fillWidth: true; Layout.leftMargin: 28; Layout.rightMargin: 28 }
     ColumnLayout {
         id: content
         Layout.fillWidth: true; Layout.fillHeight: true

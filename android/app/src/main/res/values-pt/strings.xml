@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="control_desc">Permite que o seu PC pareado toque na tela e digite durante o espelhamento. Também percebe quando você copia um texto ou imagem, para enviar ao PC.</string>
+    <string name="control_desc">Permite que o seu PC pareado toque na tela e digite durante o espelhamento, e envia o que você copiar nesse período. Desliga sozinho quando o espelhamento acaba, para os apps de banco funcionarem.</string>
     <string name="share_label">Enviar para o PC</string>
     <string name="control_label">LinuxLink (controle pelo PC)</string>
     <string name="tile_unpaired">Não pareado</string>
@@ -51,8 +51,8 @@
     <string name="perm_alerts_sub">Botão para parar o espelhamento e pedidos do PC</string>
     <string name="perm_overlay">Abrir pelo PC</string>
     <string name="perm_overlay_sub">Abrir o espelhamento e a segunda tela sem tocar no aparelho</string>
-    <string name="perm_control">Cópia automática e controle</string>
-    <string name="perm_control_sub">Enviar o que você copia e usar o aparelho pelo PC</string>
+    <string name="perm_control">Controle pelo PC</string>
+    <string name="perm_control_sub">Usar o aparelho com mouse e teclado neste espelhamento</string>
     <string name="perm_photos">Fotos</string>
     <string name="perm_photos_sub">Ver suas fotos no PC</string>
     <string name="perm_sms">SMS e contatos</string>
@@ -60,15 +60,13 @@
     <string name="perm_calls">Chamadas</string>
     <string name="perm_calls_sub">Atender, recusar e ligar pelo PC</string>
     <string name="clipboard">Área de transferência</string>
-    <string name="clipboard_sub">Texto e imagens copiados vão sozinhos nos dois sentidos. Do aparelho para o PC, isso usa a Acessibilidade.</string>
-    <string name="off_after_use">Desligar o controle depois de usar</string>
-    <string name="off_after_use_sub">Para apps de banco. A cópia para o PC deixa de ser automática</string>
+    <string name="clipboard_sub">O que você copia no PC chega sozinho aqui. Para enviar do aparelho, abra o LinuxLink (durante o espelhamento com controle, vai sozinho).</string>
     <string name="add_tile">Adicionar botão aos Ajustes rápidos</string>
     <string name="unpair">Desparear</string>
     <string name="unpair_q">Desparear?</string>
     <string name="unpair_text">Você vai precisar ler um QR code novo para reconectar.</string>
     <string name="acc_title">Ativar a Acessibilidade</string>
-    <string name="acc_steps">1. Toque em “Abrir Acessibilidade”, entre em “Apps instalados” e ligue “LinuxLink (controle pelo PC)”.\n\n2. Se o Android disser que a configuração é restrita: toque em “Dados do app”, depois em ⋮ › “Permitir configurações restritas”, e repita o passo 1.\n\nNão precisa de computador nem de depuração.</string>
+    <string name="acc_steps">1. Toque em “Abrir Acessibilidade”, entre em “Apps instalados” e ligue “LinuxLink (controle pelo PC)”.\n\n2. Se o Android disser que a configuração é restrita: toque em “Dados do app”, depois em ⋮ › “Permitir configurações restritas”, e repita o passo 1.\n\nNão precisa de computador nem de depuração.\n\nEle desliga sozinho quando o espelhamento acaba, para os apps de banco funcionarem.</string>
     <string name="acc_open">Abrir Acessibilidade</string>
     <string name="app_info">Dados do app</string>
     <string name="your_pc">Seu PC</string>
@@ -92,4 +90,6 @@
     <string name="enable_overlay">Abra o LinuxLink no aparelho e ative “Abrir pelo PC”</string>
     <string name="pc_requests">Pedidos do PC</string>
     <string name="tap_notification">Toque na notificação no aparelho</string>
+    <string name="card_picture">Imagem que aparece no PC</string>
+    <string name="card_picture_remove">Tirar a imagem do PC</string>
 </resources>

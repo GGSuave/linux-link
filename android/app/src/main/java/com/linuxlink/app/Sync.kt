@@ -25,8 +25,7 @@ object Sync {
         LinkClient.init(c)
         val a = app ?: c.applicationContext.also { app = it; setup(it) }
         PhoneData.register(a)
-        // sobra de um encerramento brusco
-        if (CastService.running == null && ControlAccess.offAfterUse(a)) ControlAccess.set(a, false)
+        ControlAccess.release(a)   // sobra de um encerramento brusco
         val p = Prefs(a)
         if (p.paired && p.enabled) { discovery?.start(); LinkClient.start() }
     }
@@ -47,6 +46,7 @@ object Sync {
         LinkClient.onLinkedListeners.add {
             a.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { sendBattery(it) }
         }
+        LinkClient.onLinkedListeners.add { CardPicture.send(a) }
         LinkClient.onStateChange = {
             try { TileService.requestListeningState(a, ComponentName(a, LinkTile::class.java)) } catch (e: Exception) {}
         }

@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -134,6 +135,11 @@ fun App() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { Transfers.sendUri(ctx, it) }
     }
+    var hasPicture by remember { mutableStateOf(CardPicture.has(ctx)) }
+    val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (CardPicture.set(ctx, uri)) hasPicture = true else msg = ctx.getString(R.string.read_failed)
+    }
     fun allGranted(list: Array<String>) = list.all { PhoneData.has(ctx, it) }
     val photoPerms = arrayOf(PhoneData.photoPermission())
     val smsPerms = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS,
@@ -208,7 +214,8 @@ fun App() {
             key(refresh) {
                 val notifOk = Build.VERSION.SDK_INT < 33 || PhoneData.has(ctx, Manifest.permission.POST_NOTIFICATIONS)
                 val overlayOk = Settings.canDrawOverlays(ctx)
-                val controlOk = ControlAccess.enabled(ctx) || ControlAccess.offAfterUse(ctx)
+                // só se oferece durante o espelhamento: fora dele o serviço se desliga
+                val controlOk = !CastService.active || ControlAccess.enabled(ctx)
                 val pending = !listenerOk || !batteryOk || !notifOk || !overlayOk || !controlOk || !allGranted(photoPerms) ||
                     (telephony && (!allGranted(smsPerms) || !allGranted(callPerms)))
                 if (pending) SectionTitle(stringResource(R.string.to_enable))
@@ -235,14 +242,15 @@ fun App() {
                     SectionTitle(stringResource(R.string.clipboard))
                     Text(stringResource(R.string.clipboard_sub),
                         style = MaterialTheme.typography.bodySmall)
-                    var off by remember { mutableStateOf(ControlAccess.offAfterUse(ctx)) }
-                    SwitchRow(stringResource(R.string.off_after_use), stringResource(R.string.off_after_use_sub), off) {
-                        off = it; Prefs(ctx).setOffAfterUse(it); refresh++
-                    }
                 }
             }
 
             if (paired) {
+                OutlinedButton(onClick = {
+                    picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.card_picture)) }
+                if (hasPicture) TextButton(onClick = { CardPicture.clear(ctx); hasPicture = false },
+                    Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.card_picture_remove)) }
                 if (Build.VERSION.SDK_INT >= 33) OutlinedButton(onClick = {
                     ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
                         ComponentName(ctx, LinkTile::class.java), "LinuxLink",

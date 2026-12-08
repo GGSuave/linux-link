@@ -1,7 +1,7 @@
 # Aparelhos falsos contra uma instância isolada do LinuxLink (não toca nos pareamentos reais).
 # Uso: dbus-run-session --config-file=tests/bus.conf -- python3 -I tests/server_test.py "$(mktemp -d)" "$PWD/desktop/build/linuxlink"
 # Requer python-websockets. Leva cerca de 1 minuto.
-import asyncio, json, os, ssl, struct, subprocess, sys, time, urllib.parse, websockets
+import asyncio, base64, zlib, json, os, ssl, struct, subprocess, sys, time, urllib.parse, websockets
 
 S = sys.argv[1]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
@@ -30,6 +30,19 @@ async def main():
         sa = r["secret"]
         b, r = await connect(port, id="dev-b", name="Tablet B", model="B", token=q["t"][0])
         ok(r["type"] == "error", "token usado nao serve para outro aparelho")
+        # imagem do cartão: guarda a que for imagem de verdade, ignora o resto, apaga quando vem vazia
+        def chunk(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) \
+            + chunk(b"IDAT", zlib.compress(b"\0" + b"\x80" * 6 + b"\0" + b"\x40" * 6)) + chunk(b"IEND", b"")
+        async def picture(data):
+            await a.send(json.dumps({"type": "wallpaper", "image": base64.b64encode(data).decode()}))
+            await a.send(json.dumps({"type": "ping"})); await a.recv()
+            d = f"{S}/cfg/linuxlink/wallpapers"
+            return sorted(os.listdir(d)) if os.path.isdir(d) else []
+        files = await picture(png)
+        ok(len(files) == 2, "imagem do cartao guardada")
+        ok(await picture(b"nao sou imagem") == files, "dado que nao e imagem e ignorado")
+        ok(await picture(b"") == [], "imagem retirada apaga os arquivos")
         # arquivo recebido do aparelho
         payload = os.urandom(600_000)
         await a.send(json.dumps({"type": "file_start", "tid": 1, "name": "foto.bin", "purpose": "file", "size": len(payload)}))

@@ -33,8 +33,6 @@ class Prefs(ctx: Context) {
     var clipHash: String
         get() = sp.getString("clipHash", "")!!
         set(v) = sp.edit().putString("clipHash", v).apply()
-    fun offAfterUse(default: Boolean) = sp.getBoolean("offAfterUse", default)
-    fun setOffAfterUse(v: Boolean) = sp.edit().putBoolean("offAfterUse", v).apply()
     val paired get() = secret.isNotEmpty() || pendingToken.isNotEmpty()
     fun clear() = sp.edit().remove("hosts").remove("fp").remove("secret").remove("token").remove("pcName").apply()
 }

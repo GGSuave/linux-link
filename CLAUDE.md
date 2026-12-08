@@ -9,7 +9,8 @@ Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Text
 - Nunca decidir nada comparando texto mostrado ao usuário.
 
 ## Decisões do projeto (não reverter sem pedir)
-- Área de transferência totalmente automática (texto e imagem, nos dois sentidos), sem botões de envio.
+- Área de transferência automática (texto e imagem), sem botões de envio. Do aparelho para o PC só é automática durante o espelhamento (ou com o app aberto), por causa da regra abaixo.
+- **A Acessibilidade só fica ligada durante o espelhamento**, sem opção para mudar: ligada, os apps de banco não abrem (visto no Nubank).
 - **Nada pode exigir depuração USB / modo desenvolvedor.** Permissões só pelas telas do Android. O `adb reverse` (cabo) é um extra silencioso: sem `adb` ou sem depuração, nada muda.
 - Android sem serviço em primeiro plano permanente (sem notificação fixa); o processo vive pelo `NotificationListenerService`. A exceção é o espelhamento enquanto dura.
 - SMS, ligações e segunda tela saem de/para um aparelho por vez. Enviar SMS por todos duplicaria a mensagem; dois monitores virtuais do portal teriam o mesmo nome de saída.
@@ -21,7 +22,7 @@ Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Text
 - `desktop/src/VirtualMonitor.cpp`: portal ScreenCast (VIRTUAL) + GStreamer (nvh264enc, com x264enc de reserva)
 - `desktop/src/VirtualInput.cpp`: toque e caneta por uinput, presos ao monitor pelo KWin
 - `desktop/src/MirrorReceiver.cpp`: decodifica o H.264 do aparelho
-- `desktop/qml/`: interface. `PageFrame` traz o seletor de aparelhos (`backend.scope`, vazio = todos); listas com campos editáveis usam `SyncModel` para não recriar itens
+- `desktop/qml/`: interface. `DevicePanel`, na barra lateral, é o filtro global de aparelhos (`backend.scope`, vazio = todos; área de transferência e chamadas ignoram o filtro), com a imagem que o dono escolhe no app (`CardPicture`; ler o papel de parede exigiria "Acesso a todos os arquivos", e `getWallpaperColors` não devolve nada no S24+); listas com campos editáveis usam `SyncModel` para não recriar itens
 - `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity`
 
 ## Protocolo

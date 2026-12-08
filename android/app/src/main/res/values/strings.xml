@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="control_desc">Lets your paired PC tap and type on the screen during mirroring. It also notices when you copy text or an image, to send it to the PC.</string>
+    <string name="control_desc">Lets your paired PC tap and type while the screen is mirrored, and sends what you copy meanwhile. It turns itself off when mirroring ends, so banking apps keep working.</string>
     <string name="share_label">Send to PC</string>
     <string name="control_label">LinuxLink (control from PC)</string>
     <string name="tile_unpaired">Not paired</string>
@@ -51,8 +51,8 @@
     <string name="perm_alerts_sub">Button to stop mirroring, and requests from the PC</string>
     <string name="perm_overlay">Open from the PC</string>
     <string name="perm_overlay_sub">Open mirroring and the second screen without touching the device</string>
-    <string name="perm_control">Automatic clipboard and control</string>
-    <string name="perm_control_sub">Send what you copy and use the device from the PC</string>
+    <string name="perm_control">Control from the PC</string>
+    <string name="perm_control_sub">Use the device with mouse and keyboard during this mirroring</string>
     <string name="perm_photos">Photos</string>
     <string name="perm_photos_sub">See your photos on the PC</string>
     <string name="perm_sms">SMS and contacts</string>
@@ -60,15 +60,13 @@
     <string name="perm_calls">Calls</string>
     <string name="perm_calls_sub">Answer, decline and call from the PC</string>
     <string name="clipboard">Clipboard</string>
-    <string name="clipboard_sub">Copied text and images travel on their own both ways. From the device to the PC, this uses Accessibility.</string>
-    <string name="off_after_use">Turn control off after use</string>
-    <string name="off_after_use_sub">For banking apps. Copying to the PC stops being automatic</string>
+    <string name="clipboard_sub">What you copy on the PC arrives here by itself. To send from the device, open LinuxLink (during mirroring with control, it is automatic).</string>
     <string name="add_tile">Add button to Quick Settings</string>
     <string name="unpair">Unpair</string>
     <string name="unpair_q">Unpair?</string>
     <string name="unpair_text">You will need to scan a new QR code to reconnect.</string>
     <string name="acc_title">Turn on Accessibility</string>
-    <string name="acc_steps">1. Tap “Open Accessibility”, go to “Installed apps” and turn on “LinuxLink (control from PC)”.\n\n2. If Android says the setting is restricted: tap “App info”, then ⋮ › “Allow restricted settings”, and repeat step 1.\n\nNo computer or debugging needed.</string>
+    <string name="acc_steps">1. Tap “Open Accessibility”, go to “Installed apps” and turn on “LinuxLink (control from PC)”.\n\n2. If Android says the setting is restricted: tap “App info”, then ⋮ › “Allow restricted settings”, and repeat step 1.\n\nNo computer or debugging needed.\n\nIt turns itself off when mirroring ends, so banking apps keep working.</string>
     <string name="acc_open">Open Accessibility</string>
     <string name="app_info">App info</string>
     <string name="your_pc">Your PC</string>
@@ -92,4 +90,6 @@
     <string name="enable_overlay">Open LinuxLink on the device and enable “Open from the PC”</string>
     <string name="pc_requests">Requests from the PC</string>
     <string name="tap_notification">Tap the notification on the device</string>
+    <string name="card_picture">Picture shown on the PC</string>
+    <string name="card_picture_remove">Remove picture from the PC</string>
 </resources>

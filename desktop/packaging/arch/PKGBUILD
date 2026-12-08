@@ -1,6 +1,6 @@
 # Compila a partir deste clone:  cd desktop/packaging/arch && makepkg -si
 pkgname=linuxlink
-pkgver=1.1
+pkgver=1.2
 pkgrel=1
 pkgdesc="Link Android devices to KDE Plasma over the local network"
 arch=(x86_64)

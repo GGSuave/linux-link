@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(linuxlink VERSION 1.1 LANGUAGES CXX)
+project(linuxlink VERSION 1.2 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -23,7 +23,7 @@ set_source_files_properties(qml/LinkStyle.qml PROPERTIES QT_QML_SINGLETON_TYPE T
 qt_add_qml_module(linuxlink
     URI LinuxLink
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/LinkStyle.qml qml/Card.qml qml/Btn.qml qml/Chip.qml qml/DeviceBar.qml qml/SyncModel.qml qml/PageFrame.qml qml/HomePage.qml
+    QML_FILES qml/Main.qml qml/LinkStyle.qml qml/Card.qml qml/Btn.qml qml/Chip.qml qml/DevicePanel.qml qml/SyncModel.qml qml/PageFrame.qml qml/HomePage.qml
         qml/NotificationsPage.qml qml/MessagesPage.qml qml/PhotosPage.qml qml/FilesPage.qml qml/ScreenPage.qml qml/MirrorWindow.qml
 )
 qt_add_translations(linuxlink TS_FILES i18n/linuxlink_pt.ts i18n/linuxlink_es.ts)

@@ -12,6 +12,8 @@
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QImageReader>
+#include <QPainter>
 #include <QBuffer>
 #include <QImage>
 #include <QMimeData>
@@ -118,6 +120,59 @@ bool Backend::start() {
     return true;
 }
 
+// ---------- imagem do cartão ----------
+QString Backend::wallpaperPath(const QString &name, const char *kind) const {
+    return m_cfgDir + "/wallpapers/" + name + "-" + kind + ".png";
+}
+
+// recorte central já com os cantos redondos: dispensa módulos de efeitos no QML
+static QImage rounded(const QImage &src, const QSize &size, int radius) {
+    const QImage full = src.scaled(size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QImage out(size, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QBrush(full.copy((full.width() - size.width()) / 2, (full.height() - size.height()) / 2,
+                                size.width(), size.height())));
+    p.drawRoundedRect(out.rect(), radius, radius);
+    return out;
+}
+
+void Backend::removeWallpaper(Device &d) {
+    if (d.wallpaper.isEmpty()) return;
+    QFile::remove(wallpaperPath(d.wallpaper, "card"));
+    QFile::remove(wallpaperPath(d.wallpaper, "dot"));
+    d.wallpaper.clear();
+}
+
+void Backend::setWallpaper(Device &d, const QByteArray &data) {
+    // o nome não usa o id cru (vem do aparelho) e muda com a imagem, para o QML não mostrar a antiga
+    const auto hex = [](const QByteArray &b) {
+        return QString::fromLatin1(QCryptographicHash::hash(b, QCryptographicHash::Sha1).toHex().left(16));
+    };
+    const QString name = data.isEmpty() ? QString() : hex(d.id.toUtf8()) + "-" + hex(data);
+    if (name == d.wallpaper) return;
+    QImage img;
+    if (!data.isEmpty()) {
+        QBuffer buf;
+        buf.setData(data);
+        QImageReader reader(&buf);
+        const QSize s = reader.size();
+        if (!s.isValid() || s.width() > 4096 || s.height() > 8192 || !reader.read(&img)) return;
+    }
+    removeWallpaper(d);
+    if (!img.isNull()) {
+        QDir().mkpath(m_cfgDir + "/wallpapers");
+        // o dobro do tamanho na tela, para telas com escala
+        if (rounded(img, {432, 256}, 36).save(wallpaperPath(name, "card"))
+                && rounded(img, {48, 48}, 24).save(wallpaperPath(name, "dot")))
+            d.wallpaper = name;
+    }
+    saveDevices();
+    emit devicesChanged();
+}
+
 // ---------- dispositivos ----------
 void Backend::loadDevices() {
     QFile f(m_cfgDir + "/devices.json");
@@ -127,6 +182,7 @@ void Backend::loadDevices() {
         Device d;
         d.id = o["id"].toString(); d.name = o["name"].toString(); d.secret = o["secret"].toString();
         d.model = o["model"].toString();
+        d.wallpaper = o["wallpaper"].toString();
         if (!d.id.isEmpty()) m_devices.insert(d.id, d);
     }
     emit devicesChanged();
@@ -135,7 +191,8 @@ void Backend::loadDevices() {
 void Backend::saveDevices() const {
     QJsonArray a;
     for (const auto &d : m_devices)
-        a.append(QJsonObject{{"id", d.id}, {"name", d.name}, {"model", d.model}, {"secret", d.secret}});
+        a.append(QJsonObject{{"id", d.id}, {"name", d.name}, {"model", d.model}, {"secret", d.secret},
+                             {"wallpaper", d.wallpaper}});
     QSaveFile f(m_cfgDir + "/devices.json");
     if (!f.open(QIODevice::WriteOnly)) return;
     f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -148,10 +205,14 @@ QVariantList Backend::devices() const {
     std::sort(sorted.begin(), sorted.end(), [](const Device &a, const Device &b) {
         return a.name == b.name ? a.id < b.id : a.name.localeAwareCompare(b.name) < 0;
     });
+    const auto url = [this](const Device &d, const char *kind) {
+        return d.wallpaper.isEmpty() ? QString() : QUrl::fromLocalFile(wallpaperPath(d.wallpaper, kind)).toString();
+    };
     QVariantList l;
     for (const auto &d : std::as_const(sorted))
         l << QVariantMap{{"id", d.id}, {"name", d.name}, {"online", d.online},
-                         {"usb", viaUsb(d)}, {"battery", d.battery}, {"charging", d.charging}};
+                         {"usb", viaUsb(d)}, {"battery", d.battery}, {"charging", d.charging},
+                         {"wallpaper", url(d, "card")}, {"thumb", url(d, "dot")}};
     return l;
 }
 
@@ -190,6 +251,7 @@ void Backend::forgetDevice(const QString &id) {
     for (int i = m_notifs.size() - 1; i >= 0; --i)
         if (m_notifs[i].toMap()["devId"].toString() == id) removeNotification(m_notifs[i].toMap()["full"].toString());
     m_photos.remove(id); m_photoNext.remove(id); m_threads.remove(id);
+    removeWallpaper(m_devices[id]);
     m_devices.remove(id);
     if (s) s->close();
     if (id == m_usedTokenDevice) m_usedToken.clear();
@@ -357,6 +419,9 @@ void Backend::handleMessage(Device &d, const QJsonObject &o) {
     if (t == "battery") {
         d.battery = o["level"].toInt(-1); d.charging = o["charging"].toBool();
         emit devicesChanged();
+    } else if (t == "wallpaper") {
+        const QByteArray b64 = o["image"].toString().toLatin1();
+        if (o.contains("image") && b64.size() <= 2000000) setWallpaper(d, QByteArray::fromBase64(b64));
     } else if (t == "notif") {
         const QString action = o["action"].toString();
         if (action == "remove") removeNotification(d.id + "|" + o["key"].toString());
