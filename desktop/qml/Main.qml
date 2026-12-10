@@ -126,6 +126,14 @@ ApplicationWindow {
                 source: backend.pairingUri ? "image://qr/" + encodeURIComponent(backend.pairingUri) : ""
             }
             Text { text: backend.pairingUri ? qsTr("The code expires in 5 minutes.") : qsTr("The code has expired."); color: LinkStyle.muted; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
+            ColumnLayout {
+                visible: backend.firewallPending
+                Layout.fillWidth: true; spacing: 8
+                Text { text: qsTr("A firewall is active on this PC and may block the connection.")
+                    color: LinkStyle.muted; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                Btn { text: qsTr("Allow in firewall"); enabled: !backend.firewallBusy; Layout.alignment: Qt.AlignHCenter
+                    onClicked: backend.allowFirewall() }
+            }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 Btn { text: qsTr("Generate another"); visible: !backend.pairingUri; primary: true; onClicked: backend.startPairing() }

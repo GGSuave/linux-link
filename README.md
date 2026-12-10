@@ -117,7 +117,7 @@ Build and install into your home directory:
 System setup:
 
 - Enable device discovery: `sudo systemctl enable --now avahi-daemon`
-- If you use a firewall, allow TCP port 48484 from your local network, for example `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- If you use a firewall, allow TCP port 48484 from your local network, for example `sudo ufw allow from 192.168.0.0/16 to any port 48484 proto tcp` (covers any `192.168.x.x` network; if yours starts with `10.` or `172.`, change the range). Or click "Allow in firewall" on the pairing screen
 - For touch and pen on the second screen, your user needs write access to `/dev/uinput`
 
 ## Install on Android
@@ -259,7 +259,7 @@ O LinuxLink passa a iniciar junto com o sistema; para abrir agora, use o menu de
 
 - Ative a descoberta na rede: `sudo systemctl enable --now avahi-daemon`
 - Com `firewalld`: `sudo firewall-cmd --permanent --add-service=linuxlink && sudo firewall-cmd --reload`
-- Com `ufw` (ajuste a sub-rede): `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- Com `ufw`: `sudo ufw allow from 192.168.0.0/16 to any port 48484 proto tcp` (cobre qualquer rede `192.168.x.x`; se a sua começa com `10.` ou `172.`, ajuste a faixa). Ou clique em "Liberar no firewall" na tela de pareamento
 - Opcional, para toque e caneta na segunda tela: `sudo cp /usr/share/linuxlink/60-linuxlink-uinput.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`. Isso permite que qualquer programa da sua sessão simule entrada.
 - No Fedora, o espelhamento precisa do FFmpeg completo do [RPM Fusion](https://rpmfusion.org/).
 
@@ -414,7 +414,7 @@ A partir de entonces LinuxLink se inicia con el sistema; para abrirlo ya, usa el
 
 - Activa el descubrimiento en la red: `sudo systemctl enable --now avahi-daemon`
 - Con `firewalld`: `sudo firewall-cmd --permanent --add-service=linuxlink && sudo firewall-cmd --reload`
-- Con `ufw` (ajusta la subred): `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp`
+- Con `ufw`: `sudo ufw allow from 192.168.0.0/16 to any port 48484 proto tcp` (cubre cualquier red `192.168.x.x`; si la tuya empieza por `10.` o `172.`, ajusta el rango). O pulsa "Permitir en el cortafuegos" en la pantalla de emparejamiento
 - Opcional, para tacto y lápiz en la segunda pantalla: `sudo cp /usr/share/linuxlink/60-linuxlink-uinput.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`. Esto permite que cualquier programa de tu sesión simule entrada.
 - En Fedora, la duplicación necesita el FFmpeg completo de [RPM Fusion](https://rpmfusion.org/).
 

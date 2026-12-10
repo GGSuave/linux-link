@@ -271,6 +271,7 @@ QStringList Backend::localAddresses() const {
 }
 
 void Backend::startPairing() {
+    emit firewallChanged();   // relê o estado do ufw ao abrir o pareamento
     m_token = randomHex(16);
     m_tokenExpiry = QDateTime::currentDateTimeUtc().addSecs(300);
     m_pairingUri = QString("linuxlink://pair?h=%1&p=%2&f=%3&t=%4&n=%5")
@@ -624,6 +625,54 @@ void Backend::applyClipboardImage(const QByteArray &data) {
     auto *mime = new QMimeData;
     mime->setImageData(img);
     KSystemClipboard::instance()->setMimeData(mime, QClipboard::Clipboard);
+}
+
+// ---------- firewall (ufw) ----------
+
+// Faixas de rede local: assim trocar de roteador não volta a bloquear o aparelho.
+static const QStringList kLocalNets{"192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"};
+
+static QString ufwPath() {
+    return QStandardPaths::findExecutable("ufw", {"/usr/bin", "/usr/sbin", "/bin", "/sbin"});
+}
+
+bool Backend::firewallPending() const {
+    if (m_firewallAllowed || ufwPath().isEmpty()) return false;
+    QFile conf("/etc/ufw/ufw.conf");
+    if (!conf.open(QIODevice::ReadOnly) || !conf.readAll().toLower().contains("\nenabled=yes")) return false;
+    // Em muitas distribuições só o root lê as regras; aí oferece mesmo assim.
+    QFile rules("/etc/ufw/user.rules");
+    if (!rules.open(QIODevice::ReadOnly)) return true;
+    const QByteArray all = rules.readAll();
+    for (const QString &net : kLocalNets) {
+        const QString tuple = QString("### tuple ### allow tcp %1 0.0.0.0/0 any %2 in").arg(port()).arg(net);
+        if (!all.contains(tuple.toUtf8())) return true;
+    }
+    return false;
+}
+
+void Backend::allowFirewall() {
+    if (m_firewallBusy) return;
+    auto *p = new QProcess(this);
+    auto done = [this, p](bool ok) {
+        p->deleteLater();
+        m_firewallBusy = false;
+        m_firewallAllowed = ok;
+        emit firewallChanged();
+        emit info(ok ? tr("Port allowed in the firewall") : tr("The firewall was not changed"));
+    };
+    connect(p, &QProcess::finished, this, [done](int code, QProcess::ExitStatus st) {
+        done(st == QProcess::NormalExit && code == 0);
+    });
+    connect(p, &QProcess::errorOccurred, this, [done](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) done(false);   // sem pkexec; os outros erros chegam em finished
+    });
+    m_firewallBusy = true;
+    emit firewallChanged();
+    // um pedido de senha só para as três regras
+    const QString script = "ufw=$1; port=$2; shift 2; for net; do "
+                           "\"$ufw\" allow from \"$net\" to any port \"$port\" proto tcp comment LinuxLink || exit 1; done";
+    p->start("pkexec", QStringList{"/bin/sh", "-c", script, "sh", ufwPath(), QString::number(port())} + kLocalNets);
 }
 
 // ---------- descoberta mDNS (Avahi via D-Bus) ----------

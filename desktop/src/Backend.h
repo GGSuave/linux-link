@@ -39,6 +39,8 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap casts READ casts NOTIFY castsChanged)
     Q_PROPERTY(int port READ port CONSTANT)
     Q_PROPERTY(bool listening READ listening CONSTANT)
+    Q_PROPERTY(bool firewallPending READ firewallPending NOTIFY firewallChanged)
+    Q_PROPERTY(bool firewallBusy READ firewallBusy NOTIFY firewallChanged)
 public:
     explicit Backend(QObject *parent = nullptr);
     bool start();
@@ -62,6 +64,9 @@ public:
     QVariantMap casts() const;
     int port() const { return m_server ? m_server->serverPort() : 0; }
     bool listening() const { return m_server && m_server->isListening(); }
+    bool firewallPending() const;   // ufw ligado e, até onde dá para ver, sem liberar a porta
+    bool firewallBusy() const { return m_firewallBusy; }
+    Q_INVOKABLE void allowFirewall();
 
     Q_INVOKABLE void startPairing();
     Q_INVOKABLE void cancelPairing();
@@ -101,6 +106,7 @@ signals:
     void notificationsChanged();
     void mutedChanged();
     void pairingChanged();
+    void firewallChanged();
     void transfersChanged();
     void photosChanged();
     void previewChanged();
@@ -129,6 +135,8 @@ private slots:
     void heartbeat();
 
 private:
+    bool m_firewallBusy = false;
+    bool m_firewallAllowed = false;
     struct Device {
         QString id, name, secret;
         QString model;   // ro.product.model, para reconhecer o aparelho no USB

@@ -12,6 +12,14 @@
         <translation>Responder</translation>
     </message>
     <message>
+        <source>Port allowed in the firewall</source>
+        <translation>Porta liberada no firewall</translation>
+    </message>
+    <message>
+        <source>The firewall was not changed</source>
+        <translation>O firewall não foi alterado</translation>
+    </message>
+    <message>
         <source>Queued</source>
         <translation>Na fila</translation>
     </message>
@@ -338,6 +346,14 @@
     <message>
         <source>The code has expired.</source>
         <translation>O código expirou.</translation>
+    </message>
+    <message>
+        <source>A firewall is active on this PC and may block the connection.</source>
+        <translation>Há um firewall ativo neste PC, que pode bloquear a conexão.</translation>
+    </message>
+    <message>
+        <source>Allow in firewall</source>
+        <translation>Liberar no firewall</translation>
     </message>
     <message>
         <source>Generate another</source>

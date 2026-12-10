@@ -44,7 +44,7 @@ Opcionais:
 
 Sistema:
 - `avahi-daemon` ativo (descoberta na rede)
-- Firewall, se houver: `sudo ufw allow from 192.168.0.0/24 to any port 48484 proto tcp` (ajustar a sub-rede)
+- Firewall, se houver: `sudo ufw allow from 192.168.0.0/16 to any port 48484 proto tcp` (cobre qualquer `192.168.x.x`; ajustar se a rede for `10.` ou `172.`)
 - Acesso de escrita a `/dev/uinput` para toque e caneta na segunda tela
 
 ## Dependências do Android

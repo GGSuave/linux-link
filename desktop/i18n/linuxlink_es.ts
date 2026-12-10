@@ -12,6 +12,14 @@
         <translation>Responder</translation>
     </message>
     <message>
+        <source>Port allowed in the firewall</source>
+        <translation>Puerto permitido en el cortafuegos</translation>
+    </message>
+    <message>
+        <source>The firewall was not changed</source>
+        <translation>El cortafuegos no se ha modificado</translation>
+    </message>
+    <message>
         <source>Queued</source>
         <translation>En cola</translation>
     </message>
@@ -338,6 +346,14 @@
     <message>
         <source>The code has expired.</source>
         <translation>El código ha caducado.</translation>
+    </message>
+    <message>
+        <source>A firewall is active on this PC and may block the connection.</source>
+        <translation>Hay un cortafuegos activo en este PC que puede bloquear la conexión.</translation>
+    </message>
+    <message>
+        <source>Allow in firewall</source>
+        <translation>Permitir en el cortafuegos</translation>
     </message>
     <message>
         <source>Generate another</source>
