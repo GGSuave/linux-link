@@ -26,6 +26,8 @@ object LinkClient {
     var pcName by mutableStateOf("")
     /** Motivo da última falha, mantido visível enquanto as novas tentativas acontecem. */
     var problem by mutableStateOf("")
+    /** Outros PCs pareados (o ativo é [pcName]). */
+    var saved by mutableStateOf<List<SavedPc>>(emptyList())
 
     private lateinit var app: Context
     private lateinit var prefs: Prefs
@@ -58,6 +60,7 @@ object LinkClient {
         app = c.applicationContext
         prefs = Prefs(app)
         pcName = prefs.pcName
+        saved = prefs.others
         state = app.getString(R.string.disconnected)
     }
 
@@ -69,16 +72,29 @@ object LinkClient {
         val hosts = q["h"]?.split(',')?.filter { it.isNotBlank() } ?: return false
         val fp = q["f"] ?: return false
         val tok = q["t"] ?: return false
+        prefs.prepareForNew(fp.lowercase())
         prefs.hosts = hosts; prefs.port = q["p"]?.toIntOrNull() ?: 48484
         prefs.fingerprint = fp.lowercase(); prefs.pendingToken = tok; prefs.secret = ""
         prefs.pcName = q["n"] ?: ""; pcName = prefs.pcName; problem = ""
+        saved = prefs.others
         restart()
         return true
     }
 
     fun unpair() {
         stop(); prefs.clear(); pcName = ""; problem = ""; state = app.getString(R.string.disconnected)
+        if (prefs.promoteNext()) { pcName = prefs.pcName; start() }
+        saved = prefs.others
     }
+
+    /** Troca o PC ativo por outro já pareado. */
+    fun switchTo(fp: String) {
+        stop(); prefs.activate(fp); prefs.enabled = true
+        pcName = prefs.pcName; problem = ""; saved = prefs.others
+        start()
+    }
+
+    fun forgetSaved(fp: String) { prefs.forgetSaved(fp); saved = prefs.others }
 
     @Synchronized fun start() {
         if (running || !prefs.paired || !prefs.enabled) return

@@ -5,6 +5,7 @@ import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
@@ -29,7 +30,9 @@ class NotifListener : NotificationListenerService() {
 
     /** Ao reconectar: manda o que continua na barra, sem alertar de novo no PC. */
     private fun sendActive() {
-        val active = try { activeNotifications } catch (e: Exception) { null } ?: return
+        val prefs = Prefs(this)
+        val active = (try { activeNotifications } catch (e: Exception) { null } ?: return)
+            .filter { allowed(prefs, it.packageName) }
         LinkClient.send("notif", "action" to "active", "keys" to JSONArray(active.map { it.key }))
         active.sortedBy { it.postTime }.forEach { post(it, true) }
     }
@@ -38,6 +41,7 @@ class NotifListener : NotificationListenerService() {
 
     private fun post(sbn: StatusBarNotification, silent: Boolean) {
         if (sbn.packageName == packageName || sbn.isOngoing) return
+        if (!allowed(Prefs(this), sbn.packageName)) return
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val ex = n.extras
@@ -51,6 +55,15 @@ class NotifListener : NotificationListenerService() {
         LinkClient.send(JSONObject().put("type", "notif").put("action", "post").put("key", sbn.key)
             .put("app", app).put("pkg", sbn.packageName).put("title", title).put("text", text)
             .put("replyable", action != null).put("silent", silent))
+    }
+
+    private fun allowed(prefs: Prefs, pkg: String): Boolean {
+        if (prefs.notifScreenOff && getSystemService(PowerManager::class.java).isInteractive) return false
+        return when (prefs.notifMode) {
+            "except" -> pkg !in prefs.notifApps
+            "only" -> pkg in prefs.notifApps
+            else -> true
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

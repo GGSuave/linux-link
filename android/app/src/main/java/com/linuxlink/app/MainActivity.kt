@@ -163,6 +163,7 @@ fun App() {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(msg) { if (msg.isNotEmpty()) { snackbar.showSnackbar(msg); msg = "" } }
     var confirmUnpair by remember { mutableStateOf(false) }
+    var removePc by remember { mutableStateOf<SavedPc?>(null) }
     val paired = LinkClient.pcName.isNotEmpty() || LinkClient.connected
 
     Scaffold(
@@ -189,6 +190,20 @@ fun App() {
                 }
             }
 
+            if (LinkClient.saved.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.other_pcs))
+                LinkClient.saved.forEach { pc ->
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(pc.name.ifEmpty { stringResource(R.string.your_pc) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            FilledTonalButton(onClick = { LinkClient.switchTo(pc.fp); enabled = true; Sync.ensure(ctx) }) { Text(stringResource(R.string.switch_pc)) }
+                            TextButton(onClick = { removePc = pc }) { Text(stringResource(R.string.remove)) }
+                        }
+                    }
+                }
+            }
+
             if (LinkClient.problem.isNotEmpty() && !LinkClient.connected) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -199,12 +214,14 @@ fun App() {
                 }
             }
 
-            if (paired) OutlinedButton(onClick = { scanning = true }, Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.scan_other)) }
+            if (paired) OutlinedButton(onClick = { scanning = true }, Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.add_pc)) }
             else Button(onClick = { scanning = true }, Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.scan_pc)) }
 
             if (paired) {
                 Button(enabled = LinkClient.connected, onClick = { picker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.send_files)) }
+                FilledTonalButton(onClick = { ctx.startActivity(Intent(ctx, NotifSettingsActivity::class.java)) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.notif_settings)) }
                 FilledTonalButton(enabled = LinkClient.connected, onClick = { ctx.startActivity(Intent(ctx, MonitorActivity::class.java)) },
                     modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.use_monitor)) }
                 FilledTonalButton(enabled = LinkClient.connected, onClick = { ctx.startActivity(Intent(ctx, CastRequestActivity::class.java)) },
@@ -273,6 +290,14 @@ fun App() {
             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
         }) { Text(stringResource(R.string.app_info)) } },
     )
+
+    removePc?.let { pc -> AlertDialog(
+        onDismissRequest = { removePc = null },
+        title = { Text(stringResource(R.string.remove_pc_q, pc.name.ifEmpty { stringResource(R.string.your_pc) })) },
+        text = { Text(stringResource(R.string.remove_pc_text)) },
+        confirmButton = { TextButton(onClick = { LinkClient.forgetSaved(pc.fp); removePc = null }) { Text(stringResource(R.string.remove)) } },
+        dismissButton = { TextButton(onClick = { removePc = null }) { Text(stringResource(R.string.cancel)) } },
+    ) }
 
     if (confirmUnpair) AlertDialog(
         onDismissRequest = { confirmUnpair = false },

@@ -37,7 +37,6 @@
     <string name="pc_connection">Connection to the PC</string>
     <string name="pc_connection_sub">Turn off to pause everything</string>
     <string name="cancel">Cancel</string>
-    <string name="scan_other">Scan another QR code</string>
     <string name="scan_pc">Scan the PC\'s QR code</string>
     <string name="send_files">Send files to PC</string>
     <string name="use_monitor">Use as a second screen</string>
@@ -92,4 +91,19 @@
     <string name="tap_notification">Tap the notification on the device</string>
     <string name="card_picture">Picture shown on the PC</string>
     <string name="card_picture_remove">Remove picture from the PC</string>
+    <string name="notif_settings">Notifications on the PC</string>
+    <string name="notif_which">Which notifications</string>
+    <string name="notif_all">All apps</string>
+    <string name="notif_except">All except the ones I choose</string>
+    <string name="notif_only">Only the ones I choose</string>
+    <string name="notif_when">When to send</string>
+    <string name="notif_screen_off">Only while the screen is off</string>
+    <string name="notif_search">Search apps</string>
+    <string name="notif_none">No apps chosen</string>
+    <string name="add_pc">Add another PC</string>
+    <string name="other_pcs">Other paired PCs</string>
+    <string name="switch_pc">Use</string>
+    <string name="remove">Remove</string>
+    <string name="remove_pc_q">Remove %1$s?</string>
+    <string name="remove_pc_text">This phone forgets this PC. To use it again, pair with its QR code.</string>
 </resources>

@@ -1,7 +1,12 @@
 package com.linuxlink.app
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
+
+/** Um PC já pareado que não é o ativo. */
+class SavedPc(val name: String, val hosts: List<String>, val port: Int, val fp: String, val secret: String)
 
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("link", Context.MODE_PRIVATE)
@@ -33,6 +38,52 @@ class Prefs(ctx: Context) {
     var clipHash: String
         get() = sp.getString("clipHash", "")!!
         set(v) = sp.edit().putString("clipHash", v).apply()
+    /** Quais notificações vão ao PC: "all", "except" (todas menos [notifApps]) ou "only" (só [notifApps]). */
+    var notifMode: String
+        get() = sp.getString("notifMode", "all")!!
+        set(v) = sp.edit().putString("notifMode", v).apply()
+    var notifApps: Set<String>
+        get() = sp.getStringSet("notifApps", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("notifApps", v).apply()
+    /** Só enviar com a tela apagada. */
+    var notifScreenOff: Boolean
+        get() = sp.getBoolean("notifScreenOff", false)
+        set(v) = sp.edit().putBoolean("notifScreenOff", v).apply()
     val paired get() = secret.isNotEmpty() || pendingToken.isNotEmpty()
     fun clear() = sp.edit().remove("hosts").remove("fp").remove("secret").remove("token").remove("pcName").apply()
+
+    /** Os outros PCs pareados; só um fica ativo (campos acima) por vez. */
+    var others: List<SavedPc>
+        get() = try {
+            val a = JSONArray(sp.getString("others", "[]"))
+            (0 until a.length()).map { val o = a.getJSONObject(it)
+                SavedPc(o.optString("name"), o.optString("hosts").split(',').filter { h -> h.isNotBlank() },
+                    o.optInt("port", 48484), o.optString("fp"), o.optString("secret")) }
+        } catch (e: Exception) { emptyList() }   // dado corrompido: começa vazio
+        set(v) = sp.edit().putString("others", JSONArray(v.map { JSONObject().put("name", it.name)
+            .put("hosts", it.hosts.joinToString(",")).put("port", it.port).put("fp", it.fp).put("secret", it.secret) }).toString()).apply()
+
+    /** Guarda o PC ativo na lista, se já estiver pareado de fato (com segredo). */
+    private fun stash() {
+        if (secret.isEmpty() || fingerprint.isEmpty()) return
+        others = others.filter { it.fp != fingerprint } + SavedPc(pcName, hosts, port, fingerprint, secret)
+    }
+
+    /** Antes de parear um PC novo: guarda o atual e descarta uma cópia antiga do novo. */
+    fun prepareForNew(newFp: String) {
+        if (newFp != fingerprint) stash()
+        others = others.filter { it.fp != newFp }
+    }
+
+    private fun load(p: SavedPc) {
+        others = others.filter { it.fp != p.fp }
+        hosts = p.hosts; port = p.port; fingerprint = p.fp; secret = p.secret; pendingToken = ""; pcName = p.name
+    }
+
+    fun activate(fp: String) { val p = others.firstOrNull { it.fp == fp } ?: return; stash(); load(p) }
+
+    /** Depois de desparear o ativo: o próximo da lista assume. */
+    fun promoteNext(): Boolean { val p = others.firstOrNull() ?: return false; load(p); return true }
+
+    fun forgetSaved(fp: String) { others = others.filter { it.fp != fp } }
 }

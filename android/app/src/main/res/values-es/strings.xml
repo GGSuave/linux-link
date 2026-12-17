@@ -37,7 +37,6 @@
     <string name="pc_connection">Conexión con el PC</string>
     <string name="pc_connection_sub">Desactiva para pausar todo</string>
     <string name="cancel">Cancelar</string>
-    <string name="scan_other">Escanear otro QR</string>
     <string name="scan_pc">Escanear el QR del PC</string>
     <string name="send_files">Enviar archivos al PC</string>
     <string name="use_monitor">Usar como segunda pantalla</string>
@@ -92,4 +91,19 @@
     <string name="tap_notification">Toca la notificación en el dispositivo</string>
     <string name="card_picture">Imagen que aparece en el PC</string>
     <string name="card_picture_remove">Quitar la imagen del PC</string>
+    <string name="notif_settings">Notificaciones en el PC</string>
+    <string name="notif_which">Qué notificaciones</string>
+    <string name="notif_all">Todas las apps</string>
+    <string name="notif_except">Todas menos las que elija</string>
+    <string name="notif_only">Solo las que elija</string>
+    <string name="notif_when">Cuándo enviar</string>
+    <string name="notif_screen_off">Solo con la pantalla apagada</string>
+    <string name="notif_search">Buscar apps</string>
+    <string name="notif_none">Ninguna app elegida</string>
+    <string name="add_pc">Añadir otro PC</string>
+    <string name="other_pcs">Otros PCs vinculados</string>
+    <string name="switch_pc">Usar</string>
+    <string name="remove">Quitar</string>
+    <string name="remove_pc_q">¿Quitar %1$s?</string>
+    <string name="remove_pc_text">El teléfono olvida este PC. Para usarlo de nuevo, hay que leer su código QR.</string>
 </resources>

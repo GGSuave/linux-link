@@ -29,6 +29,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+    </queries>
+
     <application android:label="LinuxLink" android:icon="@mipmap/ic_launcher" android:theme="@style/AppTheme"
         android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
@@ -40,6 +47,8 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/>
             </intent-filter>
         </activity>
+
+        <activity android:name=".NotifSettingsActivity" android:exported="false"/>
 
         <activity android:name=".ShareActivity" android:exported="true"
             android:label="@string/share_label" android:theme="@android:style/Theme.Translucent.NoTitleBar"

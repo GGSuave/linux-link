@@ -12,7 +12,8 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 
 ## Features
 
-- Phone notifications on the PC: reply, dismiss, mute per app
+- Phone notifications on the PC: reply, dismiss, mute per app; choose which apps send them and whether only with the screen off
+- Pair the phone with several PCs and switch between them
 - SMS: read and send; calls: answer, reject, dial
 - Photos: browse and download
 - File transfer in both directions, including from the file manager's context menu
@@ -183,7 +184,8 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 
 ### Funções
 
-- Notificações do celular no PC: responder, dispensar, silenciar por app
+- Notificações do celular no PC: responder, dispensar, silenciar por app; escolha quais apps enviam e se só com a tela apagada
+- Pareie o celular com vários PCs e troque entre eles
 - SMS: ler e enviar; ligações: atender, recusar, discar
 - Fotos: ver e baixar
 - Envio de arquivos nos dois sentidos, inclusive pelo menu de contexto do gerenciador de arquivos
@@ -336,7 +338,8 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 
 ### Funciones
 
-- Notificaciones del teléfono en el PC: responder, descartar, silenciar por app
+- Notificaciones del teléfono en el PC: responder, descartar, silenciar por app; elige qué apps las envían y si solo con la pantalla apagada
+- Vincula el teléfono con varios PCs y cambia entre ellos
 - SMS: leer y enviar; llamadas: contestar, rechazar, marcar
 - Fotos: ver y descargar
 - Envío de archivos en ambos sentidos, también desde el menú contextual del gestor de archivos
