@@ -7,6 +7,21 @@ PageFrame {
     id: root
     title: qsTr("Notifications")
     property var drafts: ({})   // respostas ainda não enviadas
+    // juntas por app, na ordem da mais nova de cada um
+    readonly property var grouped: {
+        var apps = [], by = {}
+        for (const n of backend.notifications) {
+            if (!by[n.app]) { by[n.app] = []; apps.push(n.app) }
+            by[n.app].push(n)
+        }
+        return apps.reduce((all, a) => all.concat(by[a]), [])
+    }
+    // cor fixa por app, para o círculo com a inicial
+    function appColor(name) {
+        var h = 0
+        for (var i = 0; i < name.length; ++i) h = (h * 31 + name.charCodeAt(i)) % 360
+        return Qt.hsla(h / 360, 0.45, 0.45, 1)
+    }
 
     Flow {
         Layout.fillWidth: true; spacing: 8
@@ -21,7 +36,22 @@ PageFrame {
     ListView {
         id: list
         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 10
-        model: SyncModel { source: backend.notifications }
+        model: SyncModel { source: root.grouped }
+        section.property: "app"
+        section.delegate: Item {
+            id: head
+            required property string section
+            width: ListView.view.width; height: 40
+            RowLayout {
+                anchors.fill: parent; anchors.topMargin: 6; spacing: 10
+                Rectangle {
+                    Layout.preferredWidth: 26; Layout.preferredHeight: 26; radius: 13; color: root.appColor(head.section)
+                    Text { anchors.centerIn: parent; text: head.section.charAt(0).toUpperCase(); textFormat: Text.PlainText; color: "white"; font.weight: Font.Bold }
+                }
+                Text { text: head.section; textFormat: Text.PlainText; color: LinkStyle.text; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                ToolButton { text: qsTr("Mute"); font.pixelSize: 11; palette.buttonText: LinkStyle.muted; background: null; onClicked: backend.muteApp(head.section) }
+            }
+        }
         delegate: Card {
             id: card
             required property var model
@@ -35,12 +65,10 @@ PageFrame {
                 id: col
                 anchors.fill: parent; anchors.margins: 14; spacing: 4
                 RowLayout {
-                    Text { text: card.model.app; textFormat: Text.PlainText; color: LinkStyle.accent; font.weight: Font.DemiBold; font.pixelSize: 12; Layout.fillWidth: true }
+                    Text { text: card.model.title; textFormat: Text.PlainText; color: LinkStyle.text; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
                     Text { text: card.model.time + (root.showDevice ? " · " + card.model.device : ""); textFormat: Text.PlainText; color: LinkStyle.muted; font.pixelSize: 11 }
-                    ToolButton { text: qsTr("Mute"); font.pixelSize: 11; palette.buttonText: LinkStyle.muted; background: null; onClicked: backend.muteApp(card.model.app) }
                     ToolButton { text: "✕"; palette.buttonText: LinkStyle.muted; background: null; onClicked: backend.dismissNotification(card.model.full) }
                 }
-                Text { text: card.model.title; textFormat: Text.PlainText; color: LinkStyle.text; font.weight: Font.DemiBold; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 Text { text: card.model.text; textFormat: Text.PlainText; color: LinkStyle.text; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 RowLayout {
                     visible: card.model.replyable; Layout.fillWidth: true; Layout.topMargin: 6

@@ -49,6 +49,10 @@ class Prefs(ctx: Context) {
     var notifScreenOff: Boolean
         get() = sp.getBoolean("notifScreenOff", false)
         set(v) = sp.edit().putBoolean("notifScreenOff", v).apply()
+    /** Com o Não Perturbe ligado no aparelho, o PC só lista as notificações, sem mostrar aviso. */
+    var notifFollowDnd: Boolean
+        get() = sp.getBoolean("notifFollowDnd", true)
+        set(v) = sp.edit().putBoolean("notifFollowDnd", v).apply()
     val paired get() = secret.isNotEmpty() || pendingToken.isNotEmpty()
     fun clear() = sp.edit().remove("hosts").remove("fp").remove("secret").remove("token").remove("pcName").apply()
 

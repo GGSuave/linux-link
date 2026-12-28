@@ -127,6 +127,7 @@ public slots:
     void onNotifClosed(uint id, uint reason);
 
 private slots:
+    void onWallpaperChanged(uint screen);
     void onNewConnection();
     void onText(const QString &msg);
     void onDisconnected();
@@ -181,6 +182,7 @@ private:
     void handleMessage(Device &d, const QJsonObject &o);
     void dropSession(const QString &devId);
     void send(QWebSocket *s, const QJsonObject &o);
+    void sendPcWallpaper(QWebSocket *s);
     bool sendTo(const QString &devId, const QJsonObject &o);
     bool online(const QString &devId) const;
     bool inScope(const QString &devId) const { return m_scope.isEmpty() || m_scope == devId; }

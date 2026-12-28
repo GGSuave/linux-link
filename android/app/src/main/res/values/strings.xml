@@ -98,6 +98,8 @@
     <string name="notif_only">Only the ones I choose</string>
     <string name="notif_when">When to send</string>
     <string name="notif_screen_off">Only while the screen is off</string>
+    <string name="notif_dnd">Follow Do Not Disturb</string>
+    <string name="notif_dnd_sub">While it is on, the PC lists notifications without popping them up</string>
     <string name="notif_search">Search apps</string>
     <string name="notif_none">No apps chosen</string>
     <string name="add_pc">Add another PC</string>
@@ -106,4 +108,14 @@
     <string name="remove">Remove</string>
     <string name="remove_pc_q">Remove %1$s?</string>
     <string name="remove_pc_text">This phone forgets this PC. To use it again, pair with its QR code.</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_pcs">PCs</string>
+    <string name="tab_settings">Settings</string>
+    <string name="pending_perms">Permissions to enable: %1$d</string>
+    <string name="tile_send">Send files</string>
+    <string name="tile_monitor">Second screen</string>
+    <string name="tile_cast">Mirror to PC</string>
+    <string name="tile_notif">Notifications</string>
+    <string name="in_use">In use</string>
+    <string name="settings_general">General</string>
 </resources>

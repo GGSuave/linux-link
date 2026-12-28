@@ -9,10 +9,14 @@
 #include <QDBusReply>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QImageReader>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QPointer>
 #include <QPainter>
 #include <QBuffer>
 #include <QImage>
@@ -114,6 +118,8 @@ bool Backend::start() {
     m_pump.setInterval(5);
     connect(&m_pump, &QTimer::timeout, this, &Backend::pumpTransfers);
     connect(&m_heartbeat, &QTimer::timeout, this, &Backend::heartbeat);
+    QDBusConnection::sessionBus().connect("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell",
+                                          "wallpaperChanged", this, SLOT(onWallpaperChanged(uint)));
     m_heartbeat.start(10000);
     connect(&m_usbTimer, &QTimer::timeout, this, &Backend::pollUsb);
     m_usbTimer.start(3000);
@@ -389,7 +395,50 @@ void Backend::handleHello(QWebSocket *s, const QJsonObject &o) {
         saveDevices();
     }
     s->setProperty("devId", id);
+    sendPcWallpaper(s);
     emit devicesChanged();
+}
+
+// ---------- papel de parede do PC no aparelho ----------
+
+// "Image" do Plasma é um arquivo ou a pasta de um pacote de papel de parede
+static QString wallpaperFile(const QString &value) {
+    const QString path = value.startsWith("file:") ? QUrl(value).toLocalFile() : value;
+    if (!QFileInfo(path).isDir()) return path;
+    for (const char *sub : {"/contents/images_dark", "/contents/images"}) {
+        const auto files = QDir(path + sub).entryInfoList(QDir::Files, QDir::Size);
+        if (!files.isEmpty()) return files.first().filePath();
+    }
+    return {};
+}
+
+void Backend::sendPcWallpaper(QWebSocket *s) {
+    auto call = QDBusMessage::createMethodCall("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "wallpaper");
+    call << uint(0);   // tela principal
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 3000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, sock = QPointer<QWebSocket>(s)] {
+        w->deleteLater();
+        const QDBusPendingReply<QVariantMap> reply = *w;
+        if (!sock || reply.isError()) return;   // sem Plasma não há o que mandar
+        QImageReader reader(wallpaperFile(reply.value().value("Image").toString()));
+        reader.setAutoTransform(true);
+        QSize size = reader.size();
+        if (size.width() > 960) reader.setScaledSize(size.scaled(960, 960 * 4, Qt::KeepAspectRatio));
+        QByteArray jpeg;
+        QImage img;
+        if (size.isValid() && reader.read(&img)) {
+            QBuffer buf(&jpeg);
+            img.save(&buf, "JPEG", 82);
+        }
+        // vazia (cor lisa, outro plugin) = o aparelho apaga a que tinha
+        send(sock, {{"type", "pc_wallpaper"}, {"image", QString::fromLatin1(jpeg.toBase64())}});
+    });
+}
+
+void Backend::onWallpaperChanged(uint screen) {
+    if (screen != 0) return;
+    for (const auto &d : std::as_const(m_devices))
+        if (d.online && d.sock) sendPcWallpaper(d.sock);
 }
 
 // Tudo que depende da conexão atual de um aparelho.

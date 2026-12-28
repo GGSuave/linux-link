@@ -202,35 +202,35 @@
     </message>
     <message>
         <source>Or drag onto the window</source>
-        <translation>O arrástralos a la ventana</translation>
+        <translation type="vanished">O arrástralos a la ventana</translation>
     </message>
     <message>
         <source>View photos</source>
-        <translation>Ver fotos</translation>
+        <translation type="vanished">Ver fotos</translation>
     </message>
     <message>
         <source>The most recent ones</source>
-        <translation>Las más recientes</translation>
+        <translation type="vanished">Las más recientes</translation>
     </message>
     <message>
         <source>Messages</source>
-        <translation>Mensajes</translation>
+        <translation type="vanished">Mensajes</translation>
     </message>
     <message>
         <source>Read and send SMS</source>
-        <translation>Leer y enviar SMS</translation>
+        <translation type="vanished">Leer y enviar SMS</translation>
     </message>
     <message>
         <source>Screen</source>
-        <translation>Pantalla</translation>
+        <translation type="vanished">Pantalla</translation>
     </message>
     <message>
         <source>Mirror or use as a monitor</source>
-        <translation>Duplicar o usar como monitor</translation>
+        <translation type="vanished">Duplicar o usar como monitor</translation>
     </message>
     <message>
         <source>Paired devices</source>
-        <translation>Dispositivos vinculados</translation>
+        <translation type="vanished">Dispositivos vinculados</translation>
     </message>
     <message>
         <source>Connected over USB</source>
@@ -246,11 +246,39 @@
     </message>
     <message>
         <source>Battery %1%</source>
-        <translation>Batería %1%</translation>
+        <translation type="vanished">Batería %1%</translation>
     </message>
     <message>
         <source>Forget</source>
         <translation>Olvidar</translation>
+    </message>
+    <message>
+        <source>Mirror screen</source>
+        <translation>Duplicar pantalla</translation>
+    </message>
+    <message>
+        <source>Stop second screen</source>
+        <translation>Detener segunda pantalla</translation>
+    </message>
+    <message>
+        <source>Second screen</source>
+        <translation>Segunda pantalla</translation>
+    </message>
+    <message>
+        <source>Recent notifications</source>
+        <translation>Notificaciones recientes</translation>
+    </message>
+    <message>
+        <source>No notifications.</source>
+        <translation>Sin notificaciones.</translation>
+    </message>
+    <message>
+        <source>Recent files</source>
+        <translation>Archivos recientes</translation>
+    </message>
+    <message>
+        <source>No files yet.</source>
+        <translation>Aún no hay archivos.</translation>
     </message>
     <message>
         <source>Forget %1?</source>

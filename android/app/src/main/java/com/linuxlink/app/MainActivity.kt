@@ -1,6 +1,20 @@
 package com.linuxlink.app
 
 import android.Manifest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
@@ -23,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Share
@@ -165,117 +178,155 @@ fun App() {
     var confirmUnpair by remember { mutableStateOf(false) }
     var removePc by remember { mutableStateOf<SavedPc?>(null) }
     val paired = LinkClient.pcName.isNotEmpty() || LinkClient.connected
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = tab != 0) { tab = 0 }
+
+    // o que ainda falta liberar no Android; `refresh` obriga a reavaliar ao voltar das configurações
+    val pending: List<Perm> = key(refresh) {
+        val notifOk = Build.VERSION.SDK_INT < 33 || PhoneData.has(ctx, Manifest.permission.POST_NOTIFICATIONS)
+        // o controle só se oferece durante o espelhamento: fora dele o serviço se desliga
+        val controlOk = !CastService.active || ControlAccess.enabled(ctx)
+        buildList {
+            if (!listenerOk) add(Perm(R.string.perm_notif, R.string.perm_notif_sub, Icons.Filled.Notifications) {
+                ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+            if (!batteryOk) add(Perm(R.string.perm_background, R.string.perm_background_sub, Icons.Filled.Settings) {
+                ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) })
+            if (!notifOk) add(Perm(R.string.perm_alerts, R.string.perm_alerts_sub, Icons.Filled.Warning) {
+                perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) })
+            if (!Settings.canDrawOverlays(ctx)) add(Perm(R.string.perm_overlay, R.string.perm_overlay_sub, Icons.Filled.Share) {
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) })
+            if (!controlOk) add(Perm(R.string.perm_control, R.string.perm_control_sub, Icons.Filled.Phone) {
+                if (ControlAccess.canToggle(ctx)) { ControlAccess.set(ctx, true); refresh++ } else controlHelp = true })
+            if (!allGranted(photoPerms)) add(Perm(R.string.perm_photos, R.string.perm_photos_sub, Icons.Filled.Face) { perms.launch(photoPerms) })
+            if (telephony && !allGranted(smsPerms)) add(Perm(R.string.perm_sms, R.string.perm_sms_sub, Icons.Filled.Email) { perms.launch(smsPerms) })
+            if (telephony && !allGranted(callPerms)) add(Perm(R.string.perm_calls, R.string.perm_calls_sub, Icons.Filled.Call) { perms.launch(callPerms) })
+        }
+    }
 
     Scaffold(
-        topBar = { CenterAlignedTopAppBar(title = { Text("LinuxLink") }) },
+        topBar = { TopAppBar(title = { Text(if (tab == 0) "LinuxLink" else stringResource(if (tab == 1) R.string.tab_pcs else R.string.tab_settings)) }) },
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
+                    icon = { Icon(Icons.Filled.Home, null) }, label = { Text(stringResource(R.string.tab_home)) })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
+                    icon = { Icon(painterResource(R.drawable.ic_pc), null) }, label = { Text(stringResource(R.string.tab_pcs)) })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
+                    icon = { BadgedBox(badge = { if (pending.isNotEmpty()) Badge { Text("${pending.size}") } }) { Icon(Icons.Filled.Settings, null) } },
+                    label = { Text(stringResource(R.string.tab_settings)) })
+            }
+        },
     ) { inner ->
-        Column(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StatusCard(paired, enabled)
+        key(tab) {   // cada aba com a própria rolagem
+            Column(
+                Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (tab) {
+                    0 -> {
+                        StatusCard(paired, enabled) { enabled = it; Sync.setEnabled(ctx, it) }
 
-            if (paired) SwitchRow(stringResource(R.string.pc_connection), stringResource(R.string.pc_connection_sub), enabled) {
-                enabled = it; Sync.setEnabled(ctx, it)
-            }
+                        if (LinkClient.problem.isNotEmpty() && !LinkClient.connected)
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Filled.Warning, null)
+                                    Text(LinkClient.problem, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
 
-            if (Transfers.label.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Transfers.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                    LinearProgressIndicator(progress = { Transfers.progress }, modifier = Modifier.fillMaxWidth())
-                    if (Transfers.sending)
-                        TextButton(onClick = { Transfers.cancelSending() }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.cancel)) }
-                }
-            }
-
-            if (LinkClient.saved.isNotEmpty()) {
-                SectionTitle(stringResource(R.string.other_pcs))
-                LinkClient.saved.forEach { pc ->
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(pc.name.ifEmpty { stringResource(R.string.your_pc) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            FilledTonalButton(onClick = { LinkClient.switchTo(pc.fp); enabled = true; Sync.ensure(ctx) }) { Text(stringResource(R.string.switch_pc)) }
-                            TextButton(onClick = { removePc = pc }) { Text(stringResource(R.string.remove)) }
+                        if (pending.isNotEmpty()) Card(onClick = { tab = 2 }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(Icons.Filled.Warning, null)
+                                Text(stringResource(R.string.pending_perms, pending.size), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.Filled.KeyboardArrowRight, null)
+                            }
                         }
+
+                        if (Transfers.label.isNotEmpty()) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(Transfers.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                LinearProgressIndicator(progress = { Transfers.progress }, modifier = Modifier.fillMaxWidth())
+                                if (Transfers.sending)
+                                    TextButton(onClick = { Transfers.cancelSending() }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.cancel)) }
+                            }
+                        }
+
+                        if (paired) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Tile(stringResource(R.string.tile_send), painterResource(R.drawable.ic_send), LinkClient.connected) { picker.launch(arrayOf("*/*")) }
+                                Tile(stringResource(R.string.tile_monitor), painterResource(R.drawable.ic_monitor), LinkClient.connected) {
+                                    ctx.startActivity(Intent(ctx, MonitorActivity::class.java)) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Tile(stringResource(R.string.tile_cast), painterResource(R.drawable.ic_cast_screen), LinkClient.connected) {
+                                    ctx.startActivity(Intent(ctx, CastRequestActivity::class.java)) }
+                                Tile(stringResource(R.string.tile_notif), rememberVectorPainter(Icons.Filled.Notifications), true) {
+                                    ctx.startActivity(Intent(ctx, NotifSettingsActivity::class.java)) }
+                            }
+                        } else Button(onClick = { scanning = true }, Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.scan_pc)) }
+                    }
+
+                    1 -> {
+                        if (paired) Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(painterResource(R.drawable.ic_pc), null)
+                                Column(Modifier.weight(1f)) {
+                                    Text(LinkClient.pcName.ifEmpty { stringResource(R.string.your_pc) }, style = MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(R.string.in_use), style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = { confirmUnpair = true }) { Text(stringResource(R.string.unpair)) }
+                            }
+                        }
+                        if (LinkClient.saved.isNotEmpty()) SectionTitle(stringResource(R.string.other_pcs))
+                        LinkClient.saved.forEach { pc ->
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                                Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(pc.name.ifEmpty { stringResource(R.string.your_pc) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    FilledTonalButton(onClick = { LinkClient.switchTo(pc.fp); enabled = true; Sync.ensure(ctx) }) { Text(stringResource(R.string.switch_pc)) }
+                                    TextButton(onClick = { removePc = pc }) { Text(stringResource(R.string.remove)) }
+                                }
+                            }
+                        }
+                        Button(onClick = { scanning = true }, Modifier.fillMaxWidth().height(52.dp)) {
+                            Text(stringResource(if (paired) R.string.add_pc else R.string.scan_pc)) }
+                    }
+
+                    else -> {
+                        if (pending.isNotEmpty()) SectionTitle(stringResource(R.string.to_enable))
+                        pending.forEach { PermCard(stringResource(it.title), stringResource(it.sub), it.icon, it.enable) }
+
+                        SectionTitle(stringResource(R.string.settings_general))
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                            SettingRow(stringResource(R.string.notif_settings), null) {
+                                ctx.startActivity(Intent(ctx, NotifSettingsActivity::class.java)) }
+                            if (paired) {
+                                HorizontalDivider()
+                                SettingRow(stringResource(R.string.card_picture), null) {
+                                    picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                if (hasPicture) SettingRow(stringResource(R.string.card_picture_remove), null) { CardPicture.clear(ctx); hasPicture = false }
+                            }
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                HorizontalDivider()
+                                SettingRow(stringResource(R.string.add_tile), null) {
+                                    ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                                        ComponentName(ctx, LinkTile::class.java), "LinuxLink",
+                                        android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_stat), ctx.mainExecutor) {}
+                                }
+                            }
+                        }
+                        SectionTitle(stringResource(R.string.clipboard))
+                        Text(stringResource(R.string.clipboard_sub), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
-
-            if (LinkClient.problem.isNotEmpty() && !LinkClient.connected) {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Filled.Warning, null)
-                        Text(LinkClient.problem, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-
-            if (paired) OutlinedButton(onClick = { scanning = true }, Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.add_pc)) }
-            else Button(onClick = { scanning = true }, Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.scan_pc)) }
-
-            if (paired) {
-                Button(enabled = LinkClient.connected, onClick = { picker.launch(arrayOf("*/*")) },
-                    modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.send_files)) }
-                FilledTonalButton(onClick = { ctx.startActivity(Intent(ctx, NotifSettingsActivity::class.java)) },
-                    modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.notif_settings)) }
-                FilledTonalButton(enabled = LinkClient.connected, onClick = { ctx.startActivity(Intent(ctx, MonitorActivity::class.java)) },
-                    modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.use_monitor)) }
-                FilledTonalButton(enabled = LinkClient.connected, onClick = { ctx.startActivity(Intent(ctx, CastRequestActivity::class.java)) },
-                    modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.show_screen)) }
-            }
-
-            key(refresh) {
-                val notifOk = Build.VERSION.SDK_INT < 33 || PhoneData.has(ctx, Manifest.permission.POST_NOTIFICATIONS)
-                val overlayOk = Settings.canDrawOverlays(ctx)
-                // só se oferece durante o espelhamento: fora dele o serviço se desliga
-                val controlOk = !CastService.active || ControlAccess.enabled(ctx)
-                val pending = !listenerOk || !batteryOk || !notifOk || !overlayOk || !controlOk || !allGranted(photoPerms) ||
-                    (telephony && (!allGranted(smsPerms) || !allGranted(callPerms)))
-                if (pending) SectionTitle(stringResource(R.string.to_enable))
-                if (!listenerOk) PermCard(stringResource(R.string.perm_notif), stringResource(R.string.perm_notif_sub), Icons.Filled.Notifications) {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                }
-                if (!batteryOk) PermCard(stringResource(R.string.perm_background), stringResource(R.string.perm_background_sub), Icons.Filled.Settings) {
-                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
-                }
-                if (!notifOk) PermCard(stringResource(R.string.perm_alerts), stringResource(R.string.perm_alerts_sub), Icons.Filled.Warning) {
-                    perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-                }
-                if (!overlayOk) PermCard(stringResource(R.string.perm_overlay), stringResource(R.string.perm_overlay_sub), Icons.Filled.Share) {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                }
-                if (!controlOk) PermCard(stringResource(R.string.perm_control), stringResource(R.string.perm_control_sub), Icons.Filled.Phone) {
-                    if (ControlAccess.canToggle(ctx)) { ControlAccess.set(ctx, true); refresh++ } else controlHelp = true
-                }
-                if (!allGranted(photoPerms)) PermCard(stringResource(R.string.perm_photos), stringResource(R.string.perm_photos_sub), Icons.Filled.Face) { perms.launch(photoPerms) }
-                if (telephony && !allGranted(smsPerms)) PermCard(stringResource(R.string.perm_sms), stringResource(R.string.perm_sms_sub), Icons.Filled.Email) { perms.launch(smsPerms) }
-                if (telephony && !allGranted(callPerms)) PermCard(stringResource(R.string.perm_calls), stringResource(R.string.perm_calls_sub), Icons.Filled.Call) { perms.launch(callPerms) }
-
-                if (paired) {
-                    SectionTitle(stringResource(R.string.clipboard))
-                    Text(stringResource(R.string.clipboard_sub),
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            if (paired) {
-                OutlinedButton(onClick = {
-                    picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.card_picture)) }
-                if (hasPicture) TextButton(onClick = { CardPicture.clear(ctx); hasPicture = false },
-                    Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.card_picture_remove)) }
-                if (Build.VERSION.SDK_INT >= 33) OutlinedButton(onClick = {
-                    ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
-                        ComponentName(ctx, LinkTile::class.java), "LinuxLink",
-                        android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_stat), ctx.mainExecutor) {}
-                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_tile)) }
-                TextButton(onClick = { confirmUnpair = true }, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.unpair)) }
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
 
@@ -311,37 +362,72 @@ fun App() {
 }
 
 @Composable
-private fun StatusCard(paired: Boolean, enabled: Boolean) {
+private fun StatusCard(paired: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     val on = LinkClient.connected
+    val wall = remember(LinkClient.pcName, PcWallpaper.version) { if (paired) PcWallpaper.load(ctx) else null }
+    // sobre a imagem o texto é sempre branco; sem ela, as cores do tema
+    val text = if (wall != null) Color.White else LocalContentColor.current
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = if (on) c.primaryContainer else c.surfaceVariant)) {
-        Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(80.dp).clip(CircleShape).background(if (on) c.primary else c.outline), contentAlignment = Alignment.Center) {
-                Icon(if (on) Icons.Filled.Check else Icons.Filled.Phone, null, Modifier.size(40.dp), tint = c.surface)
+        Box(Modifier.fillMaxWidth()) {
+            if (wall != null) {
+                Image(wall, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.8f)))))
             }
-            Text(if (paired) LinkClient.pcName.ifEmpty { stringResource(R.string.your_pc) } else stringResource(R.string.no_pc),
-                style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(if (!paired) stringResource(R.string.no_pc_sub) else if (!enabled) stringResource(R.string.off) else LinkClient.state,
-                style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            if (paired && enabled && !on && LinkClient.state != stringResource(R.string.pairing_refused))
-                LinearProgressIndicator(Modifier.padding(top = 8.dp).fillMaxWidth(0.6f))
+            Column(Modifier.fillMaxWidth().heightIn(min = if (wall != null) 170.dp else 0.dp), verticalArrangement = Arrangement.Bottom) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) c.primary else c.outline), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_pc), null, Modifier.size(28.dp), tint = c.surface)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(if (paired) LinkClient.pcName.ifEmpty { stringResource(R.string.your_pc) } else stringResource(R.string.no_pc),
+                            style = MaterialTheme.typography.titleLarge, color = text)
+                        Text(if (!paired) stringResource(R.string.no_pc_sub) else if (!enabled) stringResource(R.string.off) else LinkClient.state,
+                            style = MaterialTheme.typography.bodyMedium, color = text)
+                    }
+                    // o interruptor pausa tudo (era a linha "Conexão com o PC")
+                    if (paired) {
+                        val label = stringResource(R.string.pc_connection)
+                        Switch(checked = enabled, onCheckedChange = onToggle, modifier = Modifier.semantics { contentDescription = label })
+                    }
+                }
+                if (paired && enabled && !on && LinkClient.state != stringResource(R.string.pairing_refused))
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp))
+            }
+        }
+    }
+}
+
+/** Bloco quadrado de ação; dois por linha. */
+@Composable
+private fun RowScope.Tile(label: String, icon: Painter, enabled: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Card(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f).height(112.dp), shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = c.secondaryContainer)) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, Modifier.size(28.dp), tint = if (enabled) c.primary else c.outline)
+            Text(label, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun SettingRow(title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Icon(Icons.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
 }
+
+private class Perm(val title: Int, val sub: Int, val icon: ImageVector, val enable: () -> Unit)
 
 @Composable
 private fun SectionTitle(text: String) {

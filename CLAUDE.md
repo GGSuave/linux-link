@@ -23,7 +23,7 @@ Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Text
 - `desktop/src/VirtualInput.cpp`: toque e caneta por uinput, presos ao monitor pelo KWin
 - `desktop/src/MirrorReceiver.cpp`: decodifica o H.264 do aparelho
 - `desktop/qml/`: interface. `DevicePanel`, na barra lateral, é o filtro global de aparelhos (`backend.scope`, vazio = todos; área de transferência e chamadas ignoram o filtro), com a imagem que o dono escolhe no app (`CardPicture`; ler o papel de parede exigiria "Acesso a todos os arquivos", e `getWallpaperColors` não devolve nada no S24+); listas com campos editáveis usam `SyncModel` para não recriar itens
-- `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity`
+- `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity` (abas Início, PCs e Ajustes), `PcWallpaper` (papel de parede do PC, recebido em `pc_wallpaper`)
 
 ## Protocolo
 WSS na porta 48484. Certificado autoassinado fixado pelo SHA-256 que vai no QR (`linuxlink://pair?h=&p=&f=&t=&n=`). Primeira mensagem: `hello` com `token` (parear) ou `secret`. Mensagens JSON com `type`. Binário: 4 bytes big-endian de `tid` + dados; `tid` 0 é vídeo. O PC manda ping a cada 10 s e derruba após 35 s de silêncio. Ao mudar o protocolo, manter compatível com apps já instalados.
@@ -77,7 +77,8 @@ O release é assinado com `~/.android/linuxlink-release.p12`, descrito em `~/.an
 - Num `dbus-run-session` com ativação de serviços, as notificações travam a chamada; usar `tests/bus.conf`.
 - O Qt manda o log para o journal; `QT_FORCE_STDERR_LOGGING=1` traz para o terminal.
 
-## Estado (v1.0)
-- PC testado com aparelhos simulados.
-- App Android 1.0 testado num Galaxy S24+, sem problemas até agora. Menos garantido: cópia automática pela Acessibilidade (detecta o rótulo "Copiar…" ou o aviso "copiado"; ampliada depois do teste, ainda não testada em aparelho).
+## Estado (v2.0)
+- PC testado com aparelhos simulados e com um Galaxy S24+.
+- App Android 2.0 no S24+: abas novas, papel de parede do PC e Não Perturbe conferidos.
+- Não testado em aparelho: troca do papel de parede do PC com o app conectado.
 - SMS não inclui MMS nem RCS.

@@ -75,6 +75,7 @@ object Sync {
         LinkClient.handlers["cast_request"] = {
             openFromPc(a, CastRequestActivity::class.java, a.getString(R.string.tap_to_show))
         }
+        LinkClient.handlers["pc_wallpaper"] = { o -> PcWallpaper.receive(a, o.optString("image")) }
         LinkClient.handlers["cast_end"] = { CastService.stop(a) }
         LinkClient.handlers["cast_input"] = { o -> ControlService.instance?.handle(o) }
         LinkClient.handlers["mon_open"] = {

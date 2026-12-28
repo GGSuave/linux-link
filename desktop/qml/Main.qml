@@ -33,8 +33,8 @@ ApplicationWindow {
                 Repeater {
                     model: [
                         { t: qsTr("Home"), i: "go-home" }, { t: qsTr("Notifications"), i: "notifications" },
-                        { t: qsTr("Messages"), i: "mail-message" }, { t: qsTr("Photos"), i: "folder-pictures" },
-                        { t: qsTr("Files"), i: "folder-download" }, { t: qsTr("Screen"), i: "video-display" }
+                        { t: qsTr("Messages"), i: "mail-message" }, { t: qsTr("Photos"), i: "image-x-generic" },
+                        { t: qsTr("Files"), i: "document-send" }, { t: qsTr("Screen"), i: "video-display" }
                     ]
                     delegate: ItemDelegate {
                         id: nav

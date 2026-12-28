@@ -39,6 +39,7 @@ class NotifSettingsActivity : ComponentActivity() {
         var mode by remember { mutableStateOf(prefs.notifMode) }
         var chosen by remember { mutableStateOf(prefs.notifApps) }
         var screenOff by remember { mutableStateOf(prefs.notifScreenOff) }
+        var followDnd by remember { mutableStateOf(prefs.notifFollowDnd) }
         var query by remember { mutableStateOf("") }
         var apps by remember { mutableStateOf<List<AppItem>>(emptyList()) }
 
@@ -75,6 +76,16 @@ class NotifSettingsActivity : ComponentActivity() {
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.notif_screen_off), Modifier.weight(1f).padding(vertical = 8.dp))
                         Switch(checked = screenOff, onCheckedChange = { screenOff = it; prefs.notifScreenOff = it })
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().clickable { followDnd = !followDnd; prefs.notifFollowDnd = followDnd },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(stringResource(R.string.notif_dnd))
+                            Text(stringResource(R.string.notif_dnd_sub), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = followDnd, onCheckedChange = { followDnd = it; prefs.notifFollowDnd = it })
                     }
                 }
                 if (mode != "all") {

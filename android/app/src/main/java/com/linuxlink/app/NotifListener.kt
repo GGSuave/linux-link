@@ -54,7 +54,12 @@ class NotifListener : NotificationListenerService() {
         if (action != null) replies[sbn.key] = action else replies.remove(sbn.key)
         LinkClient.send(JSONObject().put("type", "notif").put("action", "post").put("key", sbn.key)
             .put("app", app).put("pkg", sbn.packageName).put("title", title).put("text", text)
-            .put("replyable", action != null).put("silent", silent))
+            .put("replyable", action != null).put("silent", silent || dnd()))
+    }
+
+    /** Não Perturbe ligado (qualquer modo) e o usuário quer que o PC acompanhe. */
+    private fun dnd() = Prefs(this).notifFollowDnd && currentInterruptionFilter.let {
+        it != INTERRUPTION_FILTER_ALL && it != INTERRUPTION_FILTER_UNKNOWN
     }
 
     private fun allowed(prefs: Prefs, pkg: String): Boolean {

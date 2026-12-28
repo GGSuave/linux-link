@@ -13,6 +13,8 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 ## Features
 
 - Phone notifications on the PC: reply, dismiss, mute per app; choose which apps send them and whether only with the screen off
+- Follows the phone's Do Not Disturb: while it is on, notifications are only listed on the PC, with no pop-up
+- The PC's wallpaper shows up in the Android app
 - Pair the phone with several PCs and switch between them
 - SMS: read and send; calls: answer, reject, dial
 - Photos: browse and download
@@ -34,7 +36,7 @@ The phone works as an extra monitor. Here it shows KDE's display settings, where
 
 ### Home
 
-On the PC: paired devices, connection type, battery and shortcuts. On the phone: connection status and the main actions.
+On the PC: paired devices, battery, actions, recent notifications and files. On the phone: the connected PC with its wallpaper and the main actions.
 
 <p>
   <img src="docs/screenshots/pc-home.png" alt="Home page of the PC app with one connected phone" width="600">
@@ -43,7 +45,7 @@ On the PC: paired devices, connection type, battery and shortcuts. On the phone:
 
 ### Notifications
 
-Phone notifications show up on the PC, where you can dismiss them or mute an app.
+Phone notifications show up on the PC grouped by app, where you can reply, dismiss them or mute an app.
 
 <img src="docs/screenshots/notifications.png" alt="Notifications page with one phone notification" width="600">
 
@@ -126,7 +128,7 @@ System setup:
 1. Download `LinuxLink.apk` from the [releases page](https://github.com/GGSuave/linux-link/releases) and open it. Allow installs from that source if asked.
 2. On the PC, click **Add device**.
 3. In the app, tap **Scan the PC's QR code**.
-4. Turn on what you want under **To enable**.
+4. In the **Settings** tab, turn on what you want under **To enable**.
 
 Android may block some permissions for apps installed outside a store. If it does, go to **Settings › Apps › LinuxLink › ⋮ › Allow restricted settings** and try again.
 
@@ -185,6 +187,8 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 ### Funções
 
 - Notificações do celular no PC: responder, dispensar, silenciar por app; escolha quais apps enviam e se só com a tela apagada
+- Segue o Não Perturbe do celular: com ele ligado, o PC só lista as notificações, sem mostrar aviso
+- O papel de parede do PC aparece no app Android
 - Pareie o celular com vários PCs e troque entre eles
 - SMS: ler e enviar; ligações: atender, recusar, discar
 - Fotos: ver e baixar
@@ -206,7 +210,7 @@ O celular funcionando como monitor extra. Aqui ele mostra as configurações de 
 
 #### Início
 
-No PC: aparelhos pareados, tipo de conexão, bateria e atalhos. No celular: estado da conexão e as ações principais.
+No PC: aparelhos pareados, bateria, ações, notificações e arquivos recentes. No celular: o PC conectado, com o papel de parede dele, e as ações principais.
 
 <p>
   <img src="docs/screenshots/pc-home.png" alt="Tela inicial do app no PC com um celular conectado" width="600">
@@ -215,7 +219,7 @@ No PC: aparelhos pareados, tipo de conexão, bateria e atalhos. No celular: esta
 
 #### Notificações
 
-As notificações do celular aparecem no PC, onde dá para dispensar ou silenciar um app.
+As notificações do celular aparecem no PC agrupadas por app, onde dá para responder, dispensar ou silenciar um app.
 
 <p>
   <img src="docs/screenshots/notifications.png" alt="Aba de notificações com um aviso do celular" width="600">
@@ -283,7 +287,7 @@ Opcionais: `gst-plugins-ugly` (segunda tela sem placa NVIDIA) e `android-tools` 
 1. Baixe o `LinuxLink.apk` na [página de releases](https://github.com/GGSuave/linux-link/releases) e abra o arquivo. Permita instalar dessa fonte, se o Android pedir.
 2. No PC, clique em **Adicionar aparelho**.
 3. No app, toque em **Ler QR code do PC**.
-4. Ative o que quiser em **Para ativar**.
+4. Na aba **Ajustes**, ative o que quiser em **Para ativar**.
 
 Se o Android bloquear alguma permissão: **Configurações › Apps › LinuxLink › ⋮ › Permitir configurações restritas**.
 
@@ -339,6 +343,8 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 ### Funciones
 
 - Notificaciones del teléfono en el PC: responder, descartar, silenciar por app; elige qué apps las envían y si solo con la pantalla apagada
+- Sigue el No molestar del teléfono: mientras está activo, el PC solo lista las notificaciones, sin mostrar aviso
+- El fondo de pantalla del PC aparece en la app Android
 - Vincula el teléfono con varios PCs y cambia entre ellos
 - SMS: leer y enviar; llamadas: contestar, rechazar, marcar
 - Fotos: ver y descargar
@@ -362,7 +368,7 @@ El teléfono funcionando como monitor extra. Aquí muestra los ajustes de pantal
 
 #### Inicio
 
-En el PC: dispositivos vinculados, tipo de conexión, batería y accesos directos. En el teléfono: estado de la conexión y las acciones principales.
+En el PC: dispositivos vinculados, batería, acciones, notificaciones y archivos recientes. En el teléfono: el PC conectado, con su fondo de pantalla, y las acciones principales.
 
 <p>
   <img src="docs/screenshots/pc-home.png" alt="Inicio de la app del PC con un teléfono conectado" width="600">
@@ -371,7 +377,7 @@ En el PC: dispositivos vinculados, tipo de conexión, batería y accesos directo
 
 #### Notificaciones
 
-Las notificaciones del teléfono aparecen en el PC, donde puedes descartarlas o silenciar una app.
+Las notificaciones del teléfono aparecen en el PC agrupadas por app, donde puedes responder, descartarlas o silenciar una app.
 
 <p>
   <img src="docs/screenshots/notifications.png" alt="Sección de notificaciones con un aviso del teléfono" width="600">
@@ -439,7 +445,7 @@ Opcionales: `gst-plugins-ugly` (segunda pantalla sin tarjeta NVIDIA) y `android-
 1. Descarga `LinuxLink.apk` desde la [página de releases](https://github.com/GGSuave/linux-link/releases) y abre el archivo. Permite instalar desde esa fuente si Android lo pide.
 2. En el PC, haz clic en **Añadir dispositivo**.
 3. En la app, toca **Escanear el QR del PC**.
-4. Activa lo que quieras en **Por activar**.
+4. En la pestaña **Ajustes**, activa lo que quieras en **Por activar**.
 
 Si Android bloquea algún permiso: **Ajustes › Aplicaciones › LinuxLink › ⋮ › Permitir ajustes restringidos**.
 

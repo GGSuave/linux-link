@@ -98,6 +98,8 @@
     <string name="notif_only">Solo las que elija</string>
     <string name="notif_when">Cuándo enviar</string>
     <string name="notif_screen_off">Solo con la pantalla apagada</string>
+    <string name="notif_dnd">Seguir No molestar</string>
+    <string name="notif_dnd_sub">Mientras está activo, el PC lista las notificaciones sin mostrar aviso</string>
     <string name="notif_search">Buscar apps</string>
     <string name="notif_none">Ninguna app elegida</string>
     <string name="add_pc">Añadir otro PC</string>
@@ -106,4 +108,14 @@
     <string name="remove">Quitar</string>
     <string name="remove_pc_q">¿Quitar %1$s?</string>
     <string name="remove_pc_text">El teléfono olvida este PC. Para usarlo de nuevo, hay que leer su código QR.</string>
+    <string name="tab_home">Inicio</string>
+    <string name="tab_pcs">PC</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="pending_perms">Permisos por activar: %1$d</string>
+    <string name="tile_send">Enviar archivos</string>
+    <string name="tile_monitor">Segunda pantalla</string>
+    <string name="tile_cast">Duplicar en el PC</string>
+    <string name="tile_notif">Notificaciones</string>
+    <string name="in_use">En uso</string>
+    <string name="settings_general">General</string>
 </resources>
