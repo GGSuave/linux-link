@@ -166,7 +166,7 @@ Without a signing key of your own, the APK is signed with your Android debug key
 
 ## Contact
 
-Questions, bugs or ideas: open an [issue](https://github.com/GGSuave/linux-link/issues) or find me on Discord: `ggsuave`.
+Questions, bugs or ideas: open an [issue](https://github.com/GGSuave/linux-link/issues), follow and message us on [X (Twitter)](https://x.com/linuxlinkofc), or find me on Discord: `ggsuave`.
 
 ## License
 
@@ -324,7 +324,7 @@ Sem uma chave sua, o APK é assinado com a chave de depuração. Para usar a sua
 
 ### Contato e licença
 
-Dúvidas, bugs ou ideias: abra uma [issue](https://github.com/GGSuave/linux-link/issues) ou me chame no Discord: `ggsuave`.
+Dúvidas, bugs ou ideias: abra uma [issue](https://github.com/GGSuave/linux-link/issues), fale com a gente no [X (Twitter)](https://x.com/linuxlinkofc) ou me chame no Discord: `ggsuave`.
 
 Licença [MIT](LICENSE).
 
@@ -482,6 +482,6 @@ Sin una clave propia, el APK se firma con la clave de depuración. Para usar la 
 
 ### Contacto y licencia
 
-Dudas, errores o ideas: abre un [issue](https://github.com/GGSuave/linux-link/issues) o escríbeme por Discord: `ggsuave`.
+Dudas, errores o ideas: abre un [issue](https://github.com/GGSuave/linux-link/issues), escríbenos en [X (Twitter)](https://x.com/linuxlinkofc) o por Discord: `ggsuave`.
 
 Licencia [MIT](LICENSE).
