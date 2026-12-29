@@ -15,7 +15,7 @@ async def connect(port, **hello):
     return ws, json.loads(await ws.recv())
 
 async def main():
-    env = dict(os.environ, XDG_CONFIG_HOME=f"{S}/cfg", TMPDIR=f"{S}/tmp", HOME=f"{S}/home",
+    env = dict(os.environ, XDG_CONFIG_HOME=f"{S}/cfg", XDG_CACHE_HOME=f"{S}/home/cache", TMPDIR=f"{S}/tmp", HOME=f"{S}/home",
                QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", PATH="/usr/bin")
     os.makedirs(f"{S}/tmp", exist_ok=True); os.makedirs(f"{S}/home", exist_ok=True)
     env["PATH"] = "/usr/bin"
@@ -55,6 +55,13 @@ async def main():
         for root, _, files in os.walk(f"{S}/home"):
             if "foto.bin" in files: dest = os.path.join(root, "foto.bin")
         ok(dest and open(dest, "rb").read() == payload, "arquivo recebido integro")
+        # "so copiar": fica no cache, fora da pasta de downloads
+        await a.send(json.dumps({"type": "file_start", "tid": 3, "name": "copia.bin", "purpose": "copy", "batch": 1, "size": 1000}))
+        await a.send(struct.pack(">i", 3) + b"y" * 1000)
+        await a.send(json.dumps({"type": "file_end", "tid": 3}))
+        await a.send(json.dumps({"type": "ping"})); await a.recv()
+        found = [os.path.join(r, f) for r, _, fs in os.walk(f"{S}/home") for f in fs if f == "copia.bin"]
+        ok(len(found) == 1 and "/copied/1/" in found[0], "so copiar nao salva nos downloads")
         # arquivo pela metade + reconexao: o .part tem que sumir
         await a.send(json.dumps({"type": "file_start", "tid": 2, "name": "meio.bin", "purpose": "file", "size": 1000000}))
         await a.send(struct.pack(">i", 2) + b"x" * 1000)

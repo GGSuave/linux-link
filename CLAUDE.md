@@ -9,10 +9,12 @@ Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Text
 - Nunca decidir nada comparando texto mostrado ao usuário.
 
 ## Decisões do projeto (não reverter sem pedir)
-- Área de transferência automática (texto e imagem), sem botões de envio. Do aparelho para o PC só é automática durante o espelhamento (ou com o app aberto), por causa da regra abaixo.
+- Área de transferência automática (texto e imagem), sem botões de envio (exceção pedida pelo dono: "Copiar pro PC" no menu do texto selecionado). Do aparelho para o PC só é automática durante o espelhamento (ou com o app aberto), por causa da regra abaixo.
 - **A Acessibilidade só fica ligada durante o espelhamento**, sem opção para mudar: ligada, os apps de banco não abrem (visto no Nubank).
+  - Testado e descartado: um serviço mínimo só para a área de transferência (sem ler a tela nem tocar) também é bloqueado pelo banco.
 - **Nada pode exigir depuração USB / modo desenvolvedor.** Permissões só pelas telas do Android. O `adb reverse` (cabo) é um extra silencioso: sem `adb` ou sem depuração, nada muda.
 - Android sem serviço em primeiro plano permanente (sem notificação fixa); o processo vive pelo `NotificationListenerService`. A exceção é o espelhamento enquanto dura.
+- "Compartilhar" um arquivo abre a tela `SharePanel`: escolhe o PC (e o celular fica nele) e entre "Salvar no PC" (só salva) e "Só copiar" (`purpose` `copy`: vai para `~/.cache/linuxlink/copied` e para a área de transferência; PC antigo salva nos downloads). Texto continua indo direto.
 - SMS, ligações e segunda tela saem de/para um aparelho por vez. Enviar SMS por todos duplicaria a mensagem; dois monitores virtuais do portal teriam o mesmo nome de saída.
 - `WRITE_SECURE_SETTINGS` e `READ_LOGS` continuam no manifest só para quem já as tinha; nunca depender delas.
 
@@ -23,7 +25,7 @@ Inglês é o padrão, com português e espanhol; segue o idioma do sistema. Text
 - `desktop/src/VirtualInput.cpp`: toque e caneta por uinput, presos ao monitor pelo KWin
 - `desktop/src/MirrorReceiver.cpp`: decodifica o H.264 do aparelho
 - `desktop/qml/`: interface. `DevicePanel`, na barra lateral, é o filtro global de aparelhos (`backend.scope`, vazio = todos; área de transferência e chamadas ignoram o filtro), com a imagem que o dono escolhe no app (`CardPicture`; ler o papel de parede exigiria "Acesso a todos os arquivos", e `getWallpaperColors` não devolve nada no S24+); listas com campos editáveis usam `SyncModel` para não recriar itens
-- `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity` (abas Início, PCs e Ajustes), `PcWallpaper` (papel de parede do PC, recebido em `pc_wallpaper`)
+- `android/app/src/main/java/com/linuxlink/app/`: `LinkClient` (conexão), `Sync` (liga as funções), `Transfers`, `SharePanel`, `PhoneData`, `NotifListener`, `ClipSync`, `CastService`, `ControlService`, `MonitorActivity`, `MainActivity` (abas Início, PCs e Ajustes), `PcWallpaper` (papel de parede do PC, recebido em `pc_wallpaper`)
 
 ## Protocolo
 WSS na porta 48484. Certificado autoassinado fixado pelo SHA-256 que vai no QR (`linuxlink://pair?h=&p=&f=&t=&n=`). Primeira mensagem: `hello` com `token` (parear) ou `secret`. Mensagens JSON com `type`. Binário: 4 bytes big-endian de `tid` + dados; `tid` 0 é vídeo. O PC manda ping a cada 10 s e derruba após 35 s de silêncio. Ao mudar o protocolo, manter compatível com apps já instalados.
@@ -77,7 +79,8 @@ O release é assinado com `~/.android/linuxlink-release.p12`, descrito em `~/.an
 - Num `dbus-run-session` com ativação de serviços, as notificações travam a chamada; usar `tests/bus.conf`.
 - O Qt manda o log para o journal; `QT_FORCE_STDERR_LOGGING=1` traz para o terminal.
 
-## Estado (v2.0)
+## Estado (v2.1)
+- 2.1 conferida pelo dono no S24+ e no PC: compartilhar (salvar e só copiar) e "Copiar pro PC".
 - PC testado com aparelhos simulados e com um Galaxy S24+.
 - App Android 2.0 no S24+: abas novas, papel de parede do PC e Não Perturbe conferidos.
 - Não testado em aparelho: troca do papel de parede do PC com o app conectado.

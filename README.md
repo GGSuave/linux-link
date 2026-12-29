@@ -19,6 +19,8 @@ Link Android phones and tablets to a Linux PC (KDE Plasma) over your local netwo
 - SMS: read and send; calls: answer, reject, dial
 - Photos: browse and download
 - File transfer in both directions, including from the file manager's context menu
+- Share from the phone to the PC: pick which PC, then save the files or only copy them to the PC's clipboard
+- "Copy to PC" in the menu of selected text on the phone
 - Clipboard sync for text and images: automatic from the PC to the phone
 - Screen mirroring with mouse and keyboard control
 - Use the phone or tablet as a second monitor, with touch and pen
@@ -52,6 +54,8 @@ Phone notifications show up on the PC grouped by app, where you can reply, dismi
 ### Sending files
 
 Drag files onto the window, or right-click a file and choose "Send to phone".
+
+From the phone, share a file or photo with LinuxLink, choose the PC, and tap "Save on PC" (goes to `Downloads/LinuxLink`) or "Copy only" (goes to the clipboard, ready to paste). If you choose another PC, the phone stays connected to it.
 
 <p>
   <img src="docs/screenshots/files.png" alt="Files page after sending a file" width="600">
@@ -152,7 +156,7 @@ A paired PC has broad access to your device. Pair only computers you trust. Pair
 
 - SMS, calls and the second screen work with one device at a time.
 - SMS does not include MMS or RCS.
-- Android does not let background apps read the clipboard. To send what you copied on the phone, open LinuxLink. Copies are sent automatically only while mirroring with control on.
+- Android does not let background apps read the clipboard. To send what you copied on the phone, open LinuxLink. Copies are sent automatically only while mirroring with control on. For selected text, you can also use "Copy to PC" in its menu; on Samsung phones, turn it on under "Manage apps" in that menu.
 - Banking apps block the device while an Accessibility service like this one is on, so LinuxLink turns it off when mirroring ends. To control the phone from the PC, turn it on again during each mirroring.
 
 ## Build the Android app
@@ -193,6 +197,8 @@ Conecta celulares e tablets Android a um PC Linux (KDE Plasma) pela rede local, 
 - SMS: ler e enviar; ligações: atender, recusar, discar
 - Fotos: ver e baixar
 - Envio de arquivos nos dois sentidos, inclusive pelo menu de contexto do gerenciador de arquivos
+- Compartilhar do celular para o PC: escolha o PC e se os arquivos serão salvos ou só copiados para a área de transferência dele
+- "Copiar pro PC" no menu do texto selecionado no celular
 - Área de transferência com texto e imagens: automática do PC para o celular
 - Espelhamento da tela com controle por mouse e teclado
 - Celular ou tablet como segunda tela, com toque e caneta
@@ -228,6 +234,8 @@ As notificações do celular aparecem no PC agrupadas por app, onde dá para res
 #### Envio de arquivos
 
 Arraste arquivos para a janela, ou clique com o botão direito num arquivo e escolha “Enviar para o celular”.
+
+Do celular, compartilhe um arquivo ou foto com o LinuxLink, escolha o PC e toque em “Salvar no PC” (vai para `Downloads/LinuxLink`) ou “Só copiar” (vai para a área de transferência, pronto para colar). Se escolher outro PC, o celular continua conectado a ele.
 
 <p>
   <img src="docs/screenshots/files.png" alt="Aba de arquivos depois de um envio" width="600">
@@ -311,7 +319,7 @@ O PC pareado tem acesso amplo ao aparelho: pareie só computadores de confiança
 
 - SMS, ligações e segunda tela funcionam com um aparelho por vez.
 - SMS não inclui MMS nem RCS.
-- O Android não deixa apps lerem a área de transferência em segundo plano. Para enviar o que copiou no celular, abra o LinuxLink. O envio só é automático durante o espelhamento com controle.
+- O Android não deixa apps lerem a área de transferência em segundo plano. Para enviar o que copiou no celular, abra o LinuxLink. O envio só é automático durante o espelhamento com controle. Para texto selecionado, há também o "Copiar pro PC" no menu; em aparelhos Samsung, ative-o em "Gerenciar aplicativos", nesse mesmo menu.
 - Apps de banco bloqueiam o aparelho enquanto houver um serviço de Acessibilidade como este ligado, então o LinuxLink o desliga quando o espelhamento acaba. Para controlar o celular pelo PC, ligue de novo a cada espelhamento.
 
 ### Compilar o app Android
@@ -349,6 +357,8 @@ Conecta teléfonos y tabletas Android a un PC con Linux (KDE Plasma) por la red 
 - SMS: leer y enviar; llamadas: contestar, rechazar, marcar
 - Fotos: ver y descargar
 - Envío de archivos en ambos sentidos, también desde el menú contextual del gestor de archivos
+- Compartir del teléfono al PC: elige el PC y si los archivos se guardan o solo se copian a su portapapeles
+- "Copiar al PC" en el menú del texto seleccionado en el teléfono
 - Portapapeles con texto e imágenes: automático del PC al teléfono
 - Duplicación de pantalla con control por ratón y teclado
 - Teléfono o tableta como segunda pantalla, con tacto y lápiz
@@ -386,6 +396,8 @@ Las notificaciones del teléfono aparecen en el PC agrupadas por app, donde pued
 #### Envío de archivos
 
 Arrastra archivos a la ventana, o haz clic derecho en un archivo y elige “Enviar al teléfono”.
+
+Desde el teléfono, comparte un archivo o foto con LinuxLink, elige el PC y toca “Guardar en el PC” (va a `Downloads/LinuxLink`) o “Solo copiar” (va al portapapeles, listo para pegar). Si eliges otro PC, el teléfono sigue conectado a él.
 
 <p>
   <img src="docs/screenshots/files.png" alt="Sección de archivos tras un envío" width="600">
@@ -469,7 +481,7 @@ El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de conf
 
 - SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez.
 - Los SMS no incluyen MMS ni RCS.
-- Android no permite que las apps lean el portapapeles en segundo plano. Para enviar lo copiado en el teléfono, abre LinuxLink. El envío solo es automático durante la duplicación con control.
+- Android no permite que las apps lean el portapapeles en segundo plano. Para enviar lo copiado en el teléfono, abre LinuxLink. El envío solo es automático durante la duplicación con control. Para texto seleccionado, también está "Copiar al PC" en el menú; en teléfonos Samsung, actívalo en "Gestionar aplicaciones", en ese mismo menú.
 - Las apps bancarias bloquean el dispositivo mientras haya un servicio de Accesibilidad como este activo, así que LinuxLink lo desactiva al terminar la duplicación. Para controlar el teléfono desde el PC, actívalo de nuevo en cada duplicación.
 
 ### Compilar la app Android

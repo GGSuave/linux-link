@@ -118,7 +118,8 @@ object Transfers {
     }
 
     /** Abre o conteúdo já na thread chamadora (a permissão do Compartilhar vale só enquanto a tela existe). */
-    fun sendUri(c: Context, uri: Uri, purpose: String = "file") {
+    /** [batch] junta os arquivos de um mesmo "Só copiar" numa cópia só no PC. */
+    fun sendUri(c: Context, uri: Uri, purpose: String = "file", batch: Long? = null) {
         val app = c.applicationContext
         try {
             var name = uri.lastPathSegment ?: "file"
@@ -133,14 +134,16 @@ object Transfers {
             val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
             if (size < 0) { toast(app, app.getString(R.string.size_unknown, name)); return }
             val stream = app.contentResolver.openInputStream(uri) ?: return
-            push(app, name, mime, purpose, size, stream)
+            push(app, name, mime, purpose, size, stream, batch)
         } catch (e: Exception) { toast(app, app.getString(R.string.read_failed)) }
     }
 
     fun sendBytes(c: Context, name: String, mime: String, purpose: String, data: ByteArray) =
         push(c.applicationContext, name, mime, purpose, data.size.toLong(), ByteArrayInputStream(data))
 
-    private fun push(c: Context, name: String, mime: String, purpose: String, size: Long, stream: InputStream) {
+    private fun push(c: Context, name: String, mime: String, purpose: String, size: Long, stream: InputStream, batch: Long? = null) {
+        // a área de transferência automática vai em silêncio; o que o dono mandou mostra andamento
+        val visible = purpose != "clipboard"
         io.execute {
             stream.use { input ->
                 var wait = 0
@@ -148,9 +151,9 @@ object Transfers {
                 val tid = nextTid.getAndIncrement()
                 val session = LinkClient.session
                 fun alive() = LinkClient.session == session && tid !in cancelled
-                if (purpose == "file") { currentOut = tid; show(c.getString(R.string.sending, name), 0, size, true) }
+                if (visible) { currentOut = tid; show(c.getString(R.string.sending, name), 0, size, true) }
                 var ok = LinkClient.send("file_start", "tid" to tid, "name" to name, "mime" to mime,
-                    "purpose" to purpose, "size" to size)
+                    "purpose" to purpose, "size" to size, "batch" to batch)
                 val buf = ByteArray(CHUNK + 4)
                 ByteBuffer.wrap(buf).putInt(tid)
                 var sent = 0L
@@ -161,7 +164,7 @@ object Transfers {
                         while (alive() && LinkClient.connected && LinkClient.queueSize() > 4L * 1024 * 1024) Thread.sleep(10)
                         ok = alive() && LinkClient.sendBinary(buf.toByteString(0, n + 4))
                         sent += n
-                        if (purpose == "file") show(c.getString(R.string.sending, name), sent, size, true)
+                        if (visible) show(c.getString(R.string.sending, name), sent, size, true)
                     }
                 } catch (e: Exception) { ok = false }
                 // cancelado aqui: o fim antecipado faz o PC descartar o pedaço
@@ -169,7 +172,7 @@ object Transfers {
                 ok = ok && alive() && sent == size
                 if (sameSession) { val ended = LinkClient.send("file_end", "tid" to tid); ok = ok && ended }
                 cancelled.remove(tid); currentOut = 0; hide()
-                if (purpose == "file") toast(c, c.getString(if (ok) R.string.sent else R.string.send_failed, name))
+                if (visible) toast(c, c.getString(if (ok) R.string.sent else R.string.send_failed, name))
             }
         }
     }

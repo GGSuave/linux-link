@@ -118,4 +118,11 @@
     <string name="tile_notif">Notifications</string>
     <string name="in_use">In use</string>
     <string name="settings_general">General</string>
+    <string name="copy_to_pc">Copy to PC</string>
+    <string name="share_title">Send to PC</string>
+    <string name="share_count">%1$d files</string>
+    <string name="share_pc">Which PC</string>
+    <string name="share_save">Save on PC</string>
+    <string name="share_copy">Copy only</string>
+    <string name="share_cancel">Cancel</string>
 </resources>

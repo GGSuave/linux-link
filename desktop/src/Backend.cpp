@@ -676,6 +676,22 @@ void Backend::applyClipboardImage(const QByteArray &data) {
     KSystemClipboard::instance()->setMimeData(mime, QClipboard::Clipboard);
 }
 
+void Backend::copyFiles(const QString &devId, qint64 batch, const QString &path) {
+    auto &copied = m_copied[devId];
+    if (copied.first != batch) copied = {batch, {}};
+    copied.second << QUrl::fromLocalFile(path);
+    auto *mime = new QMimeData;
+    mime->setUrls(copied.second);
+    // uma imagem sozinha também cola direto em editores e conversas
+    if (copied.second.size() == 1) {
+        const QImage img(path);
+        if (!img.isNull()) mime->setImageData(img);
+    }
+    m_ignoreClipUntil = QDateTime::currentDateTimeUtc().addMSecs(1500);
+    m_clipHash.clear();
+    KSystemClipboard::instance()->setMimeData(mime, QClipboard::Clipboard);
+}
+
 // ---------- firewall (ufw) ----------
 
 // Faixas de rede local: assim trocar de roteador não volta a bloquear o aparelho.

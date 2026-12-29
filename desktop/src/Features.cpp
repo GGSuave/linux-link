@@ -27,6 +27,11 @@ QString Backend::downloadDir() const {
     return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + "/LinuxLink";
 }
 
+// Onde ficam os arquivos do "Só copiar": colar um arquivo exige que ele exista em disco.
+static QString copiedDir() {
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/copied";
+}
+
 static QString uniquePath(const QString &dir, QString name) {
     name = QFileInfo(name).fileName();
     while (name.startsWith('.')) name.remove(0, 1);
@@ -71,8 +76,17 @@ void Backend::startIncoming(const QString &devId, const QJsonObject &o) {
     if (in.size < 0 || in.size > (clip ? kMaxClip : kMaxFile)) return;
     const QString key = devId + "|" + QString::number(o["tid"].toInt());
     if (!clip) {
-        QDir().mkpath(downloadDir());
-        in.path = uniquePath(downloadDir(), in.name);
+        QString dir = downloadDir();
+        if (in.purpose == "copy") {
+            in.batch = qint64(o["batch"].toDouble());
+            // limpa o que foi copiado há mais de um dia
+            const auto old = QDir(copiedDir()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+            for (const QFileInfo &d : old)
+                if (d.lastModified().daysTo(QDateTime::currentDateTime()) >= 1) QDir(d.filePath()).removeRecursively();
+            dir = copiedDir() + "/" + QString::number(in.batch);
+        }
+        QDir().mkpath(dir);
+        in.path = uniquePath(dir, in.name);
         in.file = std::make_shared<QFile>(in.path + ".part");
         if (!in.file->open(QIODevice::WriteOnly)) { emit info(tr("Could not save %1").arg(in.name)); return; }
         setTransfer("in" + key, devId, QFileInfo(in.path).fileName(), true, 0, "receiving");
@@ -131,6 +145,11 @@ void Backend::finishIncoming(const QString &devId, int tid) {
         return;
     }
     setTransfer("in" + key, devId, name, true, 1, "received", in.path);
+    if (in.purpose == "copy") {
+        copyFiles(devId, in.batch, in.path);
+        emit info(tr("Copied: %1").arg(name));
+        return;
+    }
     emit info((in.purpose == "photo" ? tr("Photo saved: %1") : tr("File received: %1")).arg(name));
 }
 

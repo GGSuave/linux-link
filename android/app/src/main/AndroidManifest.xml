@@ -52,7 +52,8 @@
 
         <activity android:name=".ShareActivity" android:exported="true"
             android:label="@string/share_label" android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true">
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
@@ -60,6 +61,16 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+
+        <!-- "Copiar pro PC" no menu do texto selecionado: entrada própria, com nome próprio -->
+        <activity-alias android:name=".CopyToPc" android:targetActivity=".ShareActivity" android:exported="true"
+            android:label="@string/copy_to_pc">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity-alias>
 
         <activity android:name=".MonitorActivity" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"

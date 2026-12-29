@@ -151,7 +151,7 @@ private:
         std::shared_ptr<QFile> file;
         QByteArray buffer;
         QString name, purpose, path;
-        qint64 size = 0, got = 0;
+        qint64 size = 0, got = 0, batch = 0;
     };
     struct Outgoing {
         QString devId, name, mime, purpose, path, key;
@@ -193,6 +193,7 @@ private:
     void removeNotification(const QString &full);
     void applyClipboard(const QString &text);
     void applyClipboardImage(const QByteArray &data);
+    void copyFiles(const QString &devId, qint64 batch, const QString &path);
     void queueData(const QString &devId, const QString &name, const QString &mime, const QString &purpose,
                    const QString &path, const QByteArray &data);
     void startIncoming(const QString &devId, const QJsonObject &o);
@@ -237,6 +238,8 @@ private:
 
     QHash<QString, Incoming> m_incoming;   // "dev|tid"
     QList<Outgoing> m_outgoing;
+    // "Só copiar": os arquivos do mesmo envio vão juntos para a área de transferência
+    QHash<QString, QPair<qint64, QList<QUrl>>> m_copied;   // aparelho -> envio e arquivos
     QVariantList m_transfers;
     QTimer m_pump;
     int m_nextTid = 1;

@@ -56,6 +56,10 @@
         <translation>Sem espaço para salvar %1</translation>
     </message>
     <message>
+        <source>Copied: %1</source>
+        <translation>Copiado: %1</translation>
+    </message>
+    <message>
         <source>Photo saved: %1</source>
         <translation>Foto salva: %1</translation>
     </message>
