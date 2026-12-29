@@ -156,7 +156,7 @@ A paired PC has broad access to your device. Pair only computers you trust. Pair
 
 - SMS, calls and the second screen work with one device at a time.
 - SMS does not include MMS or RCS.
-- Android does not let background apps read the clipboard. To send what you copied on the phone, open LinuxLink. Copies are sent automatically only while mirroring with control on. For selected text, you can also use "Copy to PC" in its menu; on Samsung phones, turn it on under "Manage apps" in that menu.
+- **Copying on the phone does not reach the PC by itself.** Android does not let background apps read the clipboard, so it is sent automatically only with LinuxLink open or while mirroring with control on. Otherwise, select the text and use "Copy to PC" (on Samsung phones, turn it on under "Manage apps" in that menu) or share it with LinuxLink. An always-on accessibility service would not solve it: banking apps block it. Copying from the PC to the phone is automatic.
 - Banking apps block the device while an Accessibility service like this one is on, so LinuxLink turns it off when mirroring ends. To control the phone from the PC, turn it on again during each mirroring.
 
 ## Build the Android app
@@ -319,7 +319,7 @@ O PC pareado tem acesso amplo ao aparelho: pareie só computadores de confiança
 
 - SMS, ligações e segunda tela funcionam com um aparelho por vez.
 - SMS não inclui MMS nem RCS.
-- O Android não deixa apps lerem a área de transferência em segundo plano. Para enviar o que copiou no celular, abra o LinuxLink. O envio só é automático durante o espelhamento com controle. Para texto selecionado, há também o "Copiar pro PC" no menu; em aparelhos Samsung, ative-o em "Gerenciar aplicativos", nesse mesmo menu.
+- **O que você copia no celular não vai sozinho para o PC.** O Android não deixa apps em segundo plano lerem a área de transferência, então o envio só é automático com o LinuxLink aberto ou durante o espelhamento com controle. Fora disso, selecione o texto e use "Copiar pro PC" (em aparelhos Samsung, ative em "Gerenciar aplicativos", nesse mesmo menu) ou compartilhe com o LinuxLink. Um serviço de acessibilidade sempre ligado não resolve: os apps de banco o bloqueiam. Do PC para o celular a cópia é automática.
 - Apps de banco bloqueiam o aparelho enquanto houver um serviço de Acessibilidade como este ligado, então o LinuxLink o desliga quando o espelhamento acaba. Para controlar o celular pelo PC, ligue de novo a cada espelhamento.
 
 ### Compilar o app Android
@@ -481,7 +481,7 @@ El PC vinculado tiene amplio acceso al dispositivo: vincula solo equipos de conf
 
 - SMS, llamadas y segunda pantalla funcionan con un dispositivo a la vez.
 - Los SMS no incluyen MMS ni RCS.
-- Android no permite que las apps lean el portapapeles en segundo plano. Para enviar lo copiado en el teléfono, abre LinuxLink. El envío solo es automático durante la duplicación con control. Para texto seleccionado, también está "Copiar al PC" en el menú; en teléfonos Samsung, actívalo en "Gestionar aplicaciones", en ese mismo menú.
+- **Lo que copias en el teléfono no llega solo al PC.** Android no permite que las apps en segundo plano lean el portapapeles, así que el envío solo es automático con LinuxLink abierto o durante la duplicación con control. Si no, selecciona el texto y usa "Copiar al PC" (en teléfonos Samsung, actívalo en "Gestionar aplicaciones", en ese mismo menú) o compártelo con LinuxLink. Un servicio de accesibilidad siempre activo no lo resuelve: las apps bancarias lo bloquean. Del PC al teléfono la copia es automática.
 - Las apps bancarias bloquean el dispositivo mientras haya un servicio de Accesibilidad como este activo, así que LinuxLink lo desactiva al terminar la duplicación. Para controlar el teléfono desde el PC, actívalo de nuevo en cada duplicación.
 
 ### Compilar la app Android
